@@ -1,0 +1,53 @@
+.survey-results-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+
+  .card {
+    width: 100%;
+    max-width: 800px;
+    background-color: #fff;
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+
+    .chart-title {
+      font-size: 1.5rem;
+      margin-bottom: 20px;
+      text-align: center;
+      color: #333;
+    }
+
+    .chart {
+      width: 100%;
+
+      canvas {
+        max-height: 400px;
+      }
+    }
+
+    .engagement-explanations {
+      margin-top: 30px;
+
+      .engagement-item {
+        margin-bottom: 20px;
+
+        .dimension-title {
+          font-size: 1.2rem;
+          font-weight: bold;
+          margin-bottom: 5px;
+        }
+
+        .explanation {
+          font-size: 1rem;
+          color: #555;
+
+          p {
+            margin: 5px 0;
+          }
+        }
+      }
+    }
+  }
+}

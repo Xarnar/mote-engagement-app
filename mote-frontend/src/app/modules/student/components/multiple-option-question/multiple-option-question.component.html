@@ -1,0 +1,21 @@
+<form [formGroup]="form">
+  <p
+    [ngClass]="{ answered: isAnswered, unanswered: !isAnswered }"
+    class="multiple-option-messagge"
+  >
+    Preguntas requeridas
+  </p>
+  <div [formGroupName]="question._id" class="multiple-option-question">
+    <label
+      class="multiple-option-question__label"
+      *ngFor="let answer of answers"
+    >
+      <input
+        class="multiple-option-question__input"
+        type="checkbox"
+        [formControlName]="'' + answer.option"
+      />
+      {{ answer.text }}
+    </label>
+  </div>
+</form>

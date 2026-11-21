@@ -1,0 +1,38 @@
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Node dependencies
+node_modules/
+mote-backend/node_modules/
+mote-frontend/node_modules/
+dist/
+mote-frontend/dist/
+
+# Environment files and credentials
+.env
+*.env
+dev.env
+prod.env
+mote-backend/dev.env
+mote-backend/prod.env
+!*.env.example
+
+# IDE & OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+mote-backend/.idea/
+mote-backend/.vscode/
+mote-frontend/.vscode/
+*.swp
+*.swo
+
+# Docker volume data
+mongo-data/
+mote-backend/mongo-data/
