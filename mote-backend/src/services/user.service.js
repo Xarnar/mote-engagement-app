@@ -1,5 +1,4 @@
 const User = require('./../database/entities/user.entity');
-const bcryptjs = require('bcryptjs');
 const bcrypt = require('bcrypt');
 
 class UserService {
@@ -88,13 +87,12 @@ class UserService {
       throw new Error(`Error fetching user by email: ${error.message}`);
     }
   }
-  async isAdmin(userId){
+  async isAdmin(userId) {
     const user = await this.getById(userId);
-    if (user.rol=='admin') {
-      return true;
-    } else {
+    if (!user) {
       return false;
     }
+    return user.rol === 'ADMIN_ROLE';
   }
 }
 

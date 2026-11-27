@@ -27,7 +27,7 @@ const userSchema = new mongoose.Schema({
     //required: true,
     trim: true,
     default: 'USER_ROLE',
-    emun: ['ADMIN_ROLE', 'USER_ROLE']
+    enum: ['ADMIN_ROLE', 'USER_ROLE']
   },
   status: {
     type: Boolean,

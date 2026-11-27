@@ -1,7 +1,9 @@
 const PollService = require('../services/poll.service');
 const { PollResponseService } = require('../services/poll-response.service');
+const RoomService = require('../services/room.service');
 const pollService = new PollService();
 const pollResponseService = new PollResponseService();
+const roomService = new RoomService();
 let { setCurrentPoll, getEventRegistry } = require('./registries/poll.event.registry'); // Encuesta actual
 
 const { DashboardPollResponseService } = require('../services/dashboard-poll-response.service');
@@ -61,7 +63,7 @@ const savePollResponses = (io, client) => {
           pollId,
           responses
         }
-        pollResponseService.create(newPollResponse);
+        await pollResponseService.create(newPollResponse);
         totalResponses = totalResponses + 1;
         //update dashboards
         const updates = {

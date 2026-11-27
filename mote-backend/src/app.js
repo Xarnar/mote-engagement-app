@@ -17,11 +17,12 @@ const createApp = () => {
 
 
   require('./../utils/auth/index');
+  routerApi(app);
+
   //For catch errors and manages status code by https responses
   app.use(logErrors);
   app.use(boomErrorHandler);
   app.use(errorHandler);
-  routerApi(app);
   return app;
 };
 

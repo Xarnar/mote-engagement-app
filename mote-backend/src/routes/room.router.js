@@ -25,8 +25,8 @@ router.get('/', async (req, res, next) => {
 // Ruta para obtener detalles de una sala
 router.get('/:roomCode', async (req, res, next) => {
   try {
-    const { roomId } = req.params;
-    const roomDetails = await roomService.getDetails(roomId);
+    const { roomCode } = req.params;
+    const roomDetails = await roomService.getDetails(roomCode);
 
     res.json(roomDetails);
   } catch (error) {
@@ -96,18 +96,6 @@ router.get('/:roomCode/exists', async (req, res, next) => {
         ok: false,
       });
   }
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Ruta para actualizar parcialmente una sala (PATCH)
-router.patch('/:roomCode', async (req, res, next) => {
-  try {
-    const { roomCode } = req.params;
-    const { newName } = req.body;
-    const patchedRoom = await roomService.patch(roomCode, newName);
-    res.json(patchedRoom);
   } catch (error) {
     next(error);
   }

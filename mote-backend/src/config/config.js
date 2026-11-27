@@ -1,6 +1,6 @@
 /* eslint-disable no-undef */
 
-const env = 'dev';//Leermos en que entorno estamos, por defecto en desarrollo
+const env = process.env.NODE_ENV || 'dev';//Leermos en que entorno estamos, por defecto en desarrollo
 const envs = {
   'dev': 'dev.env',
   'prod': 'prod.env'
