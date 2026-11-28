@@ -1,6 +1,10 @@
 export interface JwtPayload {
-  uid: string;
-  roomCode: string;
+  uuid?: string;
+  uid?: string;
+  rol?: string;
+  guest?: boolean;
+  roomId?: string;
+  roomCode?: string;
   iat: number;
   exp: number;
 }

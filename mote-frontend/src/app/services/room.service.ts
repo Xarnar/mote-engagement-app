@@ -1,9 +1,9 @@
-import { Injectable } from '@angular/core';
+import { DestroyRef, Injectable, OnDestroy, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, tap } from 'rxjs';
+import { Observable, Subscription, tap } from 'rxjs';
 import { environment } from 'src/environments/environment';
-import { JoinRoom, Room } from '../interfaces/room.interface';
-import { RoomExists } from '../interfaces/room.interface';
+import { JoinRoom, Room, RoomExists } from '../interfaces/room.interface';
 import { TokenService } from './token.service';
 import { SocketService } from './socket.service';
 import { NotificationsService } from './notifications.service';
@@ -11,88 +11,104 @@ import { NotificationsService } from './notifications.service';
 @Injectable({
   providedIn: 'root',
 })
-export class RoomService {
+export class RoomService implements OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
+  private timeOutSubscription?: Subscription;
   private apiUrl = environment.baseUrl;
+
   constructor(
     private http: HttpClient,
     private tokenService: TokenService,
     private socketService: SocketService,
     private notificationsService: NotificationsService
-  ) { }
+  ) {}
 
   roomId: string = '';
   userId: string = '';
 
+  ngOnDestroy(): void {
+    this.clearTimeOutSubscription();
+  }
+
+  private clearTimeOutSubscription() {
+    this.timeOutSubscription?.unsubscribe();
+    this.timeOutSubscription = undefined;
+  }
+
   setRoomId(roomId: string) {
-    let storageKey = 'roomId'; // Nombre clave para LocalStorage
+    const storageKey = 'roomId';
     this.roomId = roomId;
     localStorage.setItem(storageKey, roomId);
   }
+
   setUserId(userId: string) {
-    let storageKey = 'userId'; // Nombre clave para LocalStorage
+    const storageKey = 'userId';
     this.userId = userId;
     localStorage.setItem(storageKey, userId);
   }
 
-  joinRoom(roomCode: string, token?: string,) {
+  joinRoom(roomCode: string, token?: string) {
     if (!token) {
       token = this.tokenService.getToken();
     }
 
-    //send userId to save into room table on database
     const userId = this.getUserId();
-    console.log('este es el userId en room service', userId);
     this.socketService.emit<JoinRoom>('joinRoom', { roomCode, token, userId });
-    this.socketService.on('timeOut').subscribe((data) => {
-      console.log(`tiempo inactivo: ${data}`);
-      // Verify if browser supports notifications
-      //this.notificationsService.reqNotificationPermission();
-      this.notificationsService.launchNotification('Llevas mucho tiempo inactivo', 'Tu participación en la clase es importante');
 
-    })
+    this.clearTimeOutSubscription();
+    this.timeOutSubscription = this.socketService
+      .on('timeOut')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((data) => {
+        console.log(`tiempo inactivo: ${data}`);
+        this.notificationsService.launchNotification(
+          'Llevas mucho tiempo inactivo',
+          'Tu participación en la clase es importante'
+        );
+      });
   }
+
   //logout
   leaveRoom(roomCode: string, token?: string) {
     if (!token) {
       token = this.tokenService.getToken();
     }
-    //clean local storage
-    localStorage.clear();
-    //send userId to delete from room table on database
     const userId = this.getUserId();
+    this.clearTimeOutSubscription();
+    localStorage.clear();
     this.socketService.emit<JoinRoom>('adminLeaveRoom', { roomCode, token, userId });
   }
+
   studentLeaveRoom(roomCode: string, token?: string) {
     if (!token) {
       token = this.tokenService.getToken();
     }
-    //send userId to delete from room table on database
     const userId = this.getUserId();
+    this.clearTimeOutSubscription();
     this.socketService.emit<JoinRoom>('leaveRoom', { roomCode, token, userId });
-    //clean local storage
     localStorage.clear();
   }
 
   getRoomId(): string {
-    let storageKey = 'roomId';
+    const storageKey = 'roomId';
     const roomId = localStorage.getItem(storageKey) || this.roomId;
-    //console.log('este es el room ID en room service', roomId);
     return roomId || '';
   }
+
   getUserId(): string {
-    let storageKey = 'userId';
+    const storageKey = 'userId';
     const userId = localStorage.getItem(storageKey) || this.userId;
-    //console.log('este es el userId en getUserId', userId);
     return userId || '';
   }
 
   getRoomCode(): string | undefined {
-    let storageKey = 'roomCode';
+    const storageKey = 'roomCode';
     const roomCode = localStorage.getItem(storageKey) || '';
-    //console.log('este es el roomCode en room service', roomCode);
     return roomCode;
   }
+
   logout() {
+    this.clearTimeOutSubscription();
     this.tokenService.removeToken();
     this.tokenService.removeRefreshToken();
   }
@@ -113,10 +129,12 @@ export class RoomService {
       })
     );
   }
+
   setRoomCode(roomCode: string) {
-    let storageKey = 'roomCode'; // Nombre clave para LocalStorage
+    const storageKey = 'roomCode';
     localStorage.setItem(storageKey, roomCode);
   }
+
   updateRoom(id: string, changes: any): Observable<Room> {
     return this.http.put<Room>(`${this.apiUrl}/room/${id}`, changes);
   }
@@ -142,18 +160,13 @@ export class RoomService {
         })
       );
   }
+
   isRoomCreated(): boolean {
-    // Verify if roomId is in localStorage
     const roomId = localStorage.getItem('roomId');
-    //console.log('isRoomCreated', !!roomId);
     return !!roomId;
   }
 
   deleteRoom(roomCode: string): Observable<any> {
     return this.http.delete<any>(`${this.apiUrl}/room/${roomCode}`);
   }
-
-
-
-
 }

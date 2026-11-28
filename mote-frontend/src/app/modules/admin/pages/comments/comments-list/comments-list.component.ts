@@ -67,7 +67,6 @@
 import {Component, OnInit, Input, ViewChild, ChangeDetectionStrategy, ChangeDetectorRef} from '@angular/core';
 import { MenuItem } from 'primeng/api';
 import { Menu, MenuModule } from 'primeng/menu';
-import { Task } from 'src/app/demo/api/comment';
 import { CommentsService } from '../service/comments.service';
 import { RippleModule } from 'primeng/ripple';
 import { ButtonModule } from 'primeng/button';

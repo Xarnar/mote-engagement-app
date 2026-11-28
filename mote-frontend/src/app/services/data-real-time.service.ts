@@ -1,9 +1,8 @@
-import { Injectable, OnInit } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SocketService } from './socket.service';
-import { BehaviorSubject, Observable, Subject, of, tap } from 'rxjs';
+import { BehaviorSubject, Observable, of, tap } from 'rxjs';
 import {
-  Activity,
-  CreateActivityCommentDTO,
   DashboardActivity,
   RecordActivity,
 } from '../interfaces/activity.interface';
@@ -16,12 +15,9 @@ import { PollEngagementResponse } from '../interfaces/pollResponses.interface';
 @Injectable({
   providedIn: 'root',
 })
-export class DataRealTimeService implements OnInit {
-  private activity: Activity = {
-    roomId: '',
-    activityType: '',
-    userId: '',
-  };
+export class DataRealTimeService {
+  private readonly destroyRef = inject(DestroyRef);
+
   private Dashboardactivity: DashboardActivity = {
     activityType: '',
     count: 0,
@@ -38,11 +34,6 @@ export class DataRealTimeService implements OnInit {
     text: '',
     date: new Date(),
     done: false,
-  };
-  private activityComment: CreateActivityCommentDTO = {
-    roomId: '',
-    activityType: '',
-    text: '',
   };
   private emotion: Emotion = {
     _id: '',
@@ -73,46 +64,37 @@ export class DataRealTimeService implements OnInit {
   public PollEngagementResponseData$ =
     this.PollEngagementResponseDataSubject.asObservable();
   private apiUrl = environment.baseUrl;
-  private storageKey = 'roomId';
-  private roomId = '';
+
   constructor(
     private socketService: SocketService,
     private http: HttpClient,
     private roomService: RoomService
   ) {
     this.socketService
-      .on<any>('dashboardActivity')
-      .pipe
-      ()
-      .subscribe((activity: any) => {
+      .on<DashboardActivity>('dashboardActivity')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((activity: DashboardActivity) => {
         this.activitySubject.next(activity);
       });
 
     this.socketService
-      .on<any>('activityCommentRealTime')
+      .on<RecordActivity>('activityCommentRealTime')
       .pipe(
         tap((value) =>
           console.log(
             '(tap en data-real-time-service) Escuchando el evento activityCommentRealTime',
             value
           )
-        )
+        ),
+        takeUntilDestroyed(this.destroyRef)
       )
       .subscribe((activity: RecordActivity) => {
-        console.log('estoy en data-real-time-service');
         this.activityCommentSubject.next(activity);
       });
 
     this.socketService
       .on<Emotion>('dashboardEmotions')
-      .pipe
-      /*tap((value) =>
-          console.log(
-            '(tap en data-real-time-service) Escuchando el evento dashboardEmotions',
-            value
-          )
-        )*/
-      ()
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((activity: Emotion) => {
         this.emotionsDataSubject.next(activity);
       });
@@ -125,18 +107,18 @@ export class DataRealTimeService implements OnInit {
             '(tap en data-real-time-service) Escuchando el evento dashboardPollsEngagement',
             value
           )
-        )
+        ),
+        takeUntilDestroyed(this.destroyRef)
       )
       .subscribe((activity: PollEngagementResponse) => {
         this.PollEngagementResponseDataSubject.next(activity);
       });
   }
 
-  ngOnInit() {}
-
   getActivity$(): Observable<DashboardActivity> {
     return this.activity$;
   }
+
   getActivityComment$(): Observable<RecordActivity> {
     return this.activityComment$;
   }
@@ -150,12 +132,7 @@ export class DataRealTimeService implements OnInit {
   }
 
   getDashboardActivities(): Observable<DashboardActivity[]> {
-    // console.log(
-    //   'estoy en getDashboard valor de lenght de room Id',
-    //   this.roomService.getRoomId().length
-    // );
     if (this.roomService.getRoomId().length > 0) {
-      //console.log('roomID getActivities', this.roomService.getRoomId());
       return this.http.get<DashboardActivity[]>(
         `${this.apiUrl}/dashboard-activities/${this.roomService.getRoomId()}`
       );
@@ -166,7 +143,6 @@ export class DataRealTimeService implements OnInit {
 
   getDashboardEmotions(): Observable<Emotion> {
     if (this.roomService.getRoomId().length > 0) {
-      //console.log('roomID', this.roomService.getRoomId());
       return this.http.get<Emotion>(
         `${this.apiUrl}/dashboard-emotions/${this.roomService.getRoomId()}`
       );
@@ -177,7 +153,6 @@ export class DataRealTimeService implements OnInit {
 
   getDashboardPollEngagementResponse(): Observable<PollEngagementResponse> {
     if (this.roomService.getRoomId().length > 0) {
-      console.log('Estoy PollresponseEngagement', this.roomService.getRoomId());
       return this.http.get<PollEngagementResponse>(
         `${
           this.apiUrl
@@ -189,10 +164,6 @@ export class DataRealTimeService implements OnInit {
   }
 
   getCommentsAndDoubts(): Observable<RecordActivity[]> {
-    // console.log(
-    //   'roomID getRecoractivitiesActivities',
-    //   this.roomService.getRoomId()
-    // );
     if (this.roomService.getRoomId().length > 0) {
       return this.http.get<RecordActivity[]>(
         `${

@@ -1,5 +1,4 @@
 import { Component, OnDestroy } from '@angular/core';
-import { Task } from 'src/app/demo/api/comment';
 import { CommentsService } from './service/comments.service';
 import { Subscription } from 'rxjs';
 import { CommentsComponent } from './comments-list/comments-list.component';

@@ -1,8 +1,13 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Subject } from 'rxjs';
-import { DialogConfig, Task } from 'src/app/demo/api/comment';
 import { RecordActivity } from 'src/app/interfaces/activity.interface';
+
+export interface DialogConfig {
+    visible: boolean;
+    header?: string;
+    newTask?: boolean;
+}
 
 @Injectable()
 export class CommentsService {

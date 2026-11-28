@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Socket } from 'ngx-socket-io';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -7,24 +8,23 @@ import { map } from 'rxjs/operators';
   providedIn: 'root',
 })
 export class SocketService {
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor(private socket: Socket) {
-    //el constructor se inicializa una sola vez
-    this.onSuccess().subscribe((success) => {
-      //console.log(success);
-    });
-    this.onError().subscribe((error) => {
-      // console.error(error);
-    });
+    this.onSuccess()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {});
+    this.onError()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {});
   }
 
   connect() {
     this.socket.connect();
-    //console.log('socket connected');
   }
 
   disconnect() {
     this.socket.disconnect();
-    //console.log('socket disconnected');
   }
 
   getSocket(): Socket {
@@ -50,5 +50,4 @@ export class SocketService {
   on<T>(event: string): Observable<T> {
     return this.socket.fromEvent<T>(event).pipe(map((data: T) => data as T));
   }
-
 }

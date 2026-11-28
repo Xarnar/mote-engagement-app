@@ -20,7 +20,7 @@ Checklist compartido entre agentes. Marca `[x]` al completar una tarea y agrega 
 ## Media Prioridad (Higiene y Frontend)
 - [x] **M-06:** Evitar creación de usuarios fantasma en `GET /room/:roomCode/exists` al recargar página.
 - [x] **M-07:** Corregir typo `emun` -> `enum` en `user.entity.js`, unificar roles (`ADMIN_ROLE`/`USER_ROLE`), corregir `isAdmin()` si `user` es `null`, eliminar `bcryptjs` duplicado y respetar `NODE_ENV` en `config.js`.
-- [ ] **M-08:** Limpiar frontend: eliminar `src/app/demo/`, gráficos dummy de `AdminHomeComponent`, corregir `removeRefreshToken()` en `TokenService`, validar JWT en guards y evitar fugas de suscripciones RxJS.
+- [x] **M-08:** Limpiar frontend: eliminar `src/app/demo/`, gráficos dummy de `AdminHomeComponent`, corregir `removeRefreshToken()` en `TokenService`, validar JWT en guards y evitar fugas de suscripciones RxJS.
 
 ## Deseable
 - [ ] **M-09:** Añadir suite mínima de tests de integración/unitarios en backend y frontend.

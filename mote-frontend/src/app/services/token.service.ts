@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { getCookie, setCookie, removeCookie } from 'typescript-cookie';
-import jwt_decode from "jwt-decode";
+import jwt_decode from 'jwt-decode';
 import { JwtPayload } from '../interfaces/jwtPayLoad.interface';
 
 /**
@@ -19,12 +19,12 @@ export class TokenService {
    * @param {string} token - The token to be saved.
    */
   saveToken(token: string) {
-    setCookie('token-mote', token, { expires: 1, path: '/' });//1 day
+    setCookie('token-mote', token, { expires: 1, path: '/' }); // 1 day
   }
 
   /**
    * Retrieves the token from the cookie.
-   * @returns {string} The token.
+   * @returns {string | undefined} The token.
    */
   getToken() {
     const token = getCookie('token-mote');
@@ -42,11 +42,9 @@ export class TokenService {
    * Removes the refresh token from the cookie.
    */
   removeRefreshToken() {
-    //validate if the refresh token exists
-    if (!this.getRefreshToken()) {
+    if (this.getRefreshToken()) {
       removeCookie('refresh-token-mote');
     }
-
   }
 
   /**
@@ -59,7 +57,7 @@ export class TokenService {
 
   /**
    * Retrieves the refresh token from the cookie.
-   * @returns {string} The refresh token.
+   * @returns {string | undefined} The refresh token.
    */
   getRefreshToken() {
     const token = getCookie('refresh-token-mote');
@@ -70,16 +68,9 @@ export class TokenService {
    * Checks if the token is valid.
    * @returns {boolean} True if the token is valid, false otherwise.
    */
-  isValidToken() {
-    const token = this.getToken();
-    if (!token) {
-      return false;
-    }
-    //Decodes the token using jwt-decode library.
-    const decodeToken = jwt_decode<JwtPayload>(token);
-    //Checks if the token has an expiration date.
-    if (decodeToken && decodeToken?.exp) {
-      //Compare the expiration date with the current date for checking if the token is valid.
+  isValidToken(): boolean {
+    const decodeToken = this.decodeToken();
+    if (decodeToken && decodeToken.exp) {
       const tokenDate = new Date(0);
       tokenDate.setUTCSeconds(decodeToken.exp);
       const today = new Date();
@@ -92,27 +83,34 @@ export class TokenService {
    * Checks if the refresh token is valid.
    * @returns {boolean} True if the refresh token is valid, false otherwise.
    */
-  isValidRefreshToken() {
+  isValidRefreshToken(): boolean {
     const token = this.getRefreshToken();
     if (!token) {
       return false;
     }
-    const decodeToken = jwt_decode<JwtPayload>(token);
-    if (decodeToken && decodeToken?.exp) {
-      const tokenDate = new Date(0);
-      tokenDate.setUTCSeconds(decodeToken.exp);
-      const today = new Date();
-      return tokenDate.getTime() > today.getTime();
+    try {
+      const decodeToken = jwt_decode<JwtPayload>(token);
+      if (decodeToken && decodeToken.exp) {
+        const tokenDate = new Date(0);
+        tokenDate.setUTCSeconds(decodeToken.exp);
+        const today = new Date();
+        return tokenDate.getTime() > today.getTime();
+      }
+    } catch {
+      return false;
     }
     return false;
   }
 
-  decodeToken() {
+  decodeToken(): JwtPayload | null {
     const token = this.getToken();
     if (!token) {
       return null;
     }
-    const decodeToken = jwt_decode<JwtPayload>(token);
-    return decodeToken;
+    try {
+      return jwt_decode<JwtPayload>(token);
+    } catch {
+      return null;
+    }
   }
 }

@@ -39,9 +39,11 @@ export class AuthService {
   }
 
   getUserRole(): string {
-    let storageKey = 'type-user';
-    const userRole = this.userRole || localStorage.getItem(storageKey);
-    //console.log('este es el rol del usuario', userRole);
+    const decoded = this.tokenService.decodeToken();
+    if (decoded?.rol) {
+      return decoded.rol;
+    }
+    const userRole = this.userRole || localStorage.getItem('type-user');
     return userRole || '';
   }
 

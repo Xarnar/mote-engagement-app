@@ -1,18 +1,21 @@
-import { Injectable, OnInit } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { Poll } from '../interfaces/poll.interface';
-//import socketService
 import { SocketService } from './socket.service';
 import { HttpClient } from '@angular/common/http';
 import { environment } from 'src/environments/environment';
 import PollResponse from '../interfaces/models/pollResponse.interface';
 import { RoomService } from './room.service';
+
 const baseUrl = environment.baseUrl;
 
 @Injectable({
   providedIn: 'root',
 })
-export class PollService implements OnInit {
+export class PollService {
+  private readonly destroyRef = inject(DestroyRef);
+
   private pollSubject = new BehaviorSubject<Poll | null>(null);
   public poll$ = this.pollSubject.asObservable();
 
@@ -24,22 +27,21 @@ export class PollService implements OnInit {
     private http: HttpClient,
     private roomService: RoomService
   ) {
-    this.socketService.on<Poll>('putPolls').subscribe((poll: Poll) => {
-      this.pollSubject.next(poll);
-      this.isPollActivedSubject.next(true);
-    });
-    this.socketService.on<string>('closePoll').subscribe((data) => {
-      //console.log(data);
-      this.isPollActivedSubject.next(false);
-      this.isPollActived$ = this.isPollActivedSubject.asObservable();
-      //clean local storage pollSaved
-      this.deletePollSavedLocalStorage();
-    });
-  }
+    this.socketService
+      .on<Poll>('putPolls')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((poll: Poll) => {
+        this.pollSubject.next(poll);
+        this.isPollActivedSubject.next(true);
+      });
 
-  ngOnInit(): void {
-    //set poll saved in local storage
-    //clean local storage
+    this.socketService
+      .on<string>('closePoll')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.isPollActivedSubject.next(false);
+        this.deletePollSavedLocalStorage();
+      });
   }
 
   getPoll$(): Observable<Poll | null> {
@@ -52,7 +54,6 @@ export class PollService implements OnInit {
 
   setPollActive$(isPollActive: boolean) {
     this.isPollActivedSubject.next(isPollActive);
-    this.isPollActived$ = this.isPollActivedSubject.asObservable();
   }
 
   getAllPolls(): Observable<Poll[]> {
@@ -67,16 +68,17 @@ export class PollService implements OnInit {
   setPollSavedLocalStorage(status: string) {
     localStorage.setItem('pollSaved', status);
   }
+
   getPollSavedLocalStorage() {
     return localStorage.getItem('pollSaved');
   }
+
   deletePollSavedLocalStorage() {
     localStorage.removeItem('pollSaved');
   }
 
   sendPoll(Poll: string) {
     const roomCode = this.roomService.getRoomCode();
-    //const idPoll: string = '6577c3fd7be3e4528aac6277';
     const idPoll: string = Poll;
     const data = {
       roomCode: roomCode,
@@ -84,9 +86,9 @@ export class PollService implements OnInit {
     };
     this.socketService.emit('sendPoll', data);
   }
+
   closePoll(Poll: string) {
     const roomCode = this.roomService.getRoomCode();
-    //const idPoll: string = '6577c3fd7be3e4528aac6277';
     const idPoll: string = Poll;
     const data = {
       roomCode: roomCode,
