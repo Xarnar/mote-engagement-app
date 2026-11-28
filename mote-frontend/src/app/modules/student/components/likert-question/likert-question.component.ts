@@ -1,42 +1,49 @@
 import {
-  AfterViewInit,
   Component,
   Input,
-  OnDestroy,
+  OnChanges,
   OnInit,
+  SimpleChanges,
 } from '@angular/core';
 import { FormGroup, FormBuilder, Validators, ReactiveFormsModule } from '@angular/forms';
-import { Answer, Question } from 'src/app/interfaces/poll.interface';
+import { Question } from 'src/app/interfaces/poll.interface';
 import { NgClass, NgFor } from '@angular/common';
 
 @Component({
-    selector: 'app-likert-question',
-    templateUrl: './likert-question.component.html',
-    styleUrls: ['./likert-question.component.scss'],
-    standalone: true,
-    imports: [
-        ReactiveFormsModule,
-        NgClass,
-        NgFor,
-    ],
+  selector: 'app-likert-question',
+  templateUrl: './likert-question.component.html',
+  styleUrls: ['./likert-question.component.scss'],
+  standalone: true,
+  imports: [ReactiveFormsModule, NgClass, NgFor],
 })
-export class LikertQuestionComponent implements OnInit{
+export class LikertQuestionComponent implements OnInit, OnChanges {
   @Input() question!: Question;
   @Input() form!: FormGroup;
   myOption = this.formBuilder.group({});
   formInvalid: boolean = true;
+
+  constructor(private formBuilder: FormBuilder) {}
+
   ngOnInit() {
     this.buildForm();
   }
-  constructor(private formBuilder: FormBuilder) {}
-  
+
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['question'] || changes['form']) {
+      this.buildForm();
+    }
+  }
 
   buildForm() {
-    
-    this.form.addControl(
-      this.question._id,
-      this.formBuilder.control(null, [Validators.required])
-    );
+    if (!this.question?._id || !this.form) {
+      return;
+    }
+    if (!this.form.contains(this.question._id)) {
+      this.form.addControl(
+        this.question._id,
+        this.formBuilder.control(null, [Validators.required])
+      );
+    }
   }
 
   get answers() {

@@ -31,6 +31,10 @@ const roomSchema = new mongoose.Schema({
     ref: 'Poll',
     default: null,
   },
+  currentFlashQuestion: {
+    type: String,
+    default: '',
+  },
 });
 
 const Room = mongoose.model('Room', roomSchema);

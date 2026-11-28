@@ -1,4 +1,29 @@
 <student-header (openModalEvent)="openModal()" />
+<div
+  *ngIf="shouldShowFlashBanner"
+  class="flash-notification-banner"
+  role="alert"
+  (click)="goToFlashQuestion()"
+>
+  <div class="flash-notification-banner__content">
+    <span class="flash-notification-banner__badge">1</span>
+    <div class="flash-notification-banner__text">
+      <strong>¡Nueva pregunta rápida!</strong>
+      <span>{{ flashQuestion() }}</span>
+    </div>
+  </div>
+  <div class="flash-notification-banner__actions">
+    <span class="flash-notification-banner__cta">Responder</span>
+    <button
+      type="button"
+      class="flash-notification-banner__close"
+      aria-label="Cerrar notificación"
+      (click)="dismissFlashBanner($event)"
+    >
+      &times;
+    </button>
+  </div>
+</div>
 <student-dropdown-options
   *ngIf="displayModal"
   (optionSelected)="onOptionSelected($event)"

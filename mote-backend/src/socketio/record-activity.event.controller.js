@@ -8,79 +8,107 @@ const RoomService  = require('../services/room.service');
 const roomService = new RoomService();
 
 
+const toPlainActivity = (doc) =>
+  doc && typeof doc.toObject === 'function' ? doc.toObject() : doc;
+
 const saveActivity = (io, client) => {
-  client.on(`saveActivity`, async (data) => {
+  client.on('saveActivity', async (data) => {
     try {
-      const { roomId, activityType, userId } = data;
+      const { roomId, activityType, userId } = data || {};
+      const effectiveUserId = userId || (client.data && client.data.userId) || '';
       const newActivity = {
-        activityType: activityType,
-        roomId: roomId,
-        userId: userId
+        activityType,
+        roomId,
+        userId: effectiveUserId,
       };
-      await recordActivityService.create(newActivity);
+      const savedActivity = await recordActivityService.create(newActivity);
+      const emittedActivity = toPlainActivity(savedActivity);
       client.emit('success', `Activity ${activityType} saved. Hello from backend`);
 
-      // const admin = users.getUserAdmin()
-      // console.log("usuarios: ", admin);
-      // client.to(admin.idSocket).emit('activityRealTime', newActivity); // emit to specific user
       const room = await roomService.getById(roomId);
-      io.to(`${room.code}_AD`).emit(
-        'activityRealTime',
-        newActivity,
-      );//emit to all users on room
+      if (room) {
+        io.to(`${room.code}_AD`).emit('activityRealTime', emittedActivity);
 
-      const dashboardActivity = await dashboardActivityService.updateDataDashboardActivity(roomId,userId,activityType);
-        //emit all dashboard activity
-        if(dashboardActivity){
+        const dashboardActivity = await dashboardActivityService.updateDataDashboardActivity(
+          roomId,
+          effectiveUserId,
+          activityType
+        );
+        if (dashboardActivity) {
           io.to(`${room.code}_AD`).emit('dashboardActivity', dashboardActivity);
-          console.log("update dashboard activity: ", dashboardActivity);
-        }
-
-    } catch (error) {
-      client.emit('error', `Error saving Activity: ${error.message}`);
-    }
-  });
-  client.on(`saveActivityComment`, async (data) => {
-    try {
-      const { roomId, activityType, text, userId, done } = data;
-      const newActivity = {
-        activityType: activityType,
-        roomId: roomId,
-        text: text,
-        userId: userId,
-        done: done
-      };
-      
-      if (activityType === 'emotion') {
-        const documentEmotions = await dashboardEmotionsService.updateEmotion(text, userId, roomId);
-        if (documentEmotions) {
-          const room = await roomService.getById(roomId);
-          io.to(`${room.code}_AD`).emit('dashboardEmotions', documentEmotions.toObject());
-          console.log("update emotion: ", documentEmotions.toObject());
+          console.log('update dashboard activity: ', dashboardActivity);
         }
       }
-      await recordActivityService.create(newActivity);
-      client.emit('success', `Activity ${activityType} saved. Hello from backend`);//msg for success
-      //dashboard emits
-      const room = await roomService.getById(roomId);
-      console.log("Excecuting saveActivityComment");
-      io.to(`${room.code}_AD`).emit('activityCommentRealTime', newActivity); //dashboard
-      await dashboardActivityService.updateDataDashboardActivity(roomId,userId,activityType);
-      
-      
     } catch (error) {
       client.emit('error', `Error saving Activity: ${error.message}`);
     }
   });
-  client.on('markAsDone', async (data) => {
-    console.log(data);
+
+  client.on('saveActivityComment', async (data) => {
     try {
-      await recordActivityService.update(data.id, { done: data.done });
+      const { roomId, activityType, text, userId, done } = data || {};
+      const effectiveUserId = userId || (client.data && client.data.userId) || '';
+      const newActivity = {
+        activityType,
+        roomId,
+        text,
+        userId: effectiveUserId,
+        done: Boolean(done),
+      };
+
+      const room = await roomService.getById(roomId);
+
+      if (activityType === 'emotion') {
+        const documentEmotions = await dashboardEmotionsService.updateEmotion(
+          text,
+          effectiveUserId,
+          roomId
+        );
+        if (documentEmotions && room) {
+          const emotionsPayload =
+            typeof documentEmotions.toObject === 'function'
+              ? documentEmotions.toObject()
+              : documentEmotions;
+          io.to(`${room.code}_AD`).emit('dashboardEmotions', emotionsPayload);
+          console.log('update emotion: ', emotionsPayload);
+        }
+      }
+
+      const savedActivity = await recordActivityService.create(newActivity);
+      const emittedActivity = toPlainActivity(savedActivity);
+      client.emit('success', `Activity ${activityType} saved. Hello from backend`);
+
+      if (room) {
+        console.log('Excecuting saveActivityComment');
+        io.to(`${room.code}_AD`).emit('activityCommentRealTime', emittedActivity);
+        const dashboardActivity = await dashboardActivityService.updateDataDashboardActivity(
+          roomId,
+          effectiveUserId,
+          activityType
+        );
+        if (dashboardActivity) {
+          io.to(`${room.code}_AD`).emit('dashboardActivity', dashboardActivity);
+        }
+      }
+    } catch (error) {
+      client.emit('error', `Error saving Activity: ${error.message}`);
+    }
+  });
+
+  client.on('markAsDone', async (data) => {
+    try {
+      const { id, done } = data || {};
+      if (!id) {
+        client.emit('error', 'Missing activity id to mark as done.');
+        return;
+      }
+      await recordActivityService.patch(id, { done: Boolean(done) });
       console.log('Activity marked as done');
     } catch (error) {
       console.log('Error marking activity as done: ', error.message);
+      client.emit('error', `Error marking activity as done: ${error.message}`);
     }
-  })
+  });
 };
 
 module.exports = { saveActivity };

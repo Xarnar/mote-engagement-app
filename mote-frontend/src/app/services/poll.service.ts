@@ -31,14 +31,19 @@ export class PollService {
       .on<Poll>('putPolls')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((poll: Poll) => {
+        const savedPollId = this.getPollSavedLocalStorage();
+        if (savedPollId && poll?._id && savedPollId !== poll._id) {
+          this.deletePollSavedLocalStorage();
+        }
         this.pollSubject.next(poll);
-        this.isPollActivedSubject.next(true);
+        this.isPollActivedSubject.next(!this.isPollAnswered(poll?._id));
       });
 
     this.socketService
       .on<string>('closePoll')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
+        this.pollSubject.next(null);
         this.isPollActivedSubject.next(false);
         this.deletePollSavedLocalStorage();
       });
@@ -65,12 +70,24 @@ export class PollService {
     this.socketService.emit('savePollResponses', pollResponse);
   }
 
-  setPollSavedLocalStorage(status: string) {
-    localStorage.setItem('pollSaved', status);
+  setPollSavedLocalStorage(pollIdOrStatus: string) {
+    localStorage.setItem('pollSaved', pollIdOrStatus);
   }
 
   getPollSavedLocalStorage() {
     return localStorage.getItem('pollSaved');
+  }
+
+  isPollAnswered(pollId?: string): boolean {
+    const saved = this.getPollSavedLocalStorage();
+    if (!saved) {
+      return false;
+    }
+    const targetPollId = pollId || this.pollSubject.value?._id;
+    if (targetPollId) {
+      return saved === targetPollId;
+    }
+    return Boolean(saved);
   }
 
   deletePollSavedLocalStorage() {
@@ -87,9 +104,9 @@ export class PollService {
     this.socketService.emit('sendPoll', data);
   }
 
-  closePoll(Poll: string) {
+  closePoll(Poll?: string) {
     const roomCode = this.roomService.getRoomCode();
-    const idPoll: string = Poll;
+    const idPoll: string = Poll || '';
     const data = {
       roomCode: roomCode,
       idPoll: idPoll,

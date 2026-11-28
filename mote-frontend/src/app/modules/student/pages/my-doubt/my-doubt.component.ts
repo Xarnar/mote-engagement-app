@@ -46,7 +46,7 @@ export class MyDoubtComponent  {
         text
       );
       this.sumService.addValuePointsDoubts();
-      this.flashquestion.set('');
+      this.flashquestionService.clearQuestion();
       this.router.navigate(['/student/home']);
 
     } else {

@@ -16,10 +16,17 @@
                     </div>
                 </ul>
                 <div *ngIf="pollSent[i]" class="alert alert-success mt-3" role="alert">
-                    <p class="text-success">Encuesta enviada con éxito.</p>
+                    <p class="text-green-600 font-medium m-0">Encuesta enviada con éxito.</p>
                 </div>
-                <button type="submit" pButton pRipple class="w-full mt-3" label="Enviar encuesta"
+                <div *ngIf="pollClosed[i]" class="alert alert-info mt-3" role="alert">
+                    <p class="text-orange-600 font-medium m-0">Encuesta cerrada.</p>
+                </div>
+                <button type="submit" pButton pRipple class="w-full mt-3"
+                    [label]="activePollId === poll._id ? 'Reenviar encuesta' : 'Enviar encuesta'"
                     icon="pi pi-arrow-right" iconPos="right"></button>
+                <button *ngIf="activePollId === poll._id" type="button" pButton pRipple
+                    class="p-button-outlined p-button-danger w-full mt-2" label="Cerrar encuesta"
+                    icon="pi pi-times-circle" iconPos="right" (click)="closePoll(poll._id, i)"></button>
             </div>
         </form>
     </div>

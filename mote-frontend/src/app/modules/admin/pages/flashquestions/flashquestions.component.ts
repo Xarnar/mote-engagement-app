@@ -1,19 +1,18 @@
-import {Component, inject, signal} from '@angular/core';
-import {CommonModule} from "@angular/common";
-import {FormsModule} from "@angular/forms";
-import {InputTextModule} from "primeng/inputtext";
-import {InputTextareaModule} from "primeng/inputtextarea";
-import {MultiSelectModule} from "primeng/multiselect";
-import {CascadeSelectModule} from "primeng/cascadeselect";
-import {InputNumberModule} from "primeng/inputnumber";
-import {InputMaskModule} from "primeng/inputmask";
-import {DropdownModule} from "primeng/dropdown";
-import {ChipsModule} from "primeng/chips";
-import {CalendarModule} from "primeng/calendar";
-import {AutoCompleteModule} from "primeng/autocomplete";
-import {FlashquestionsService} from "../../../../services/flashquestions.service";
-import {Poll} from "../../../../interfaces/poll.interface";
-
+import { Component, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
+import { InputTextareaModule } from 'primeng/inputtextarea';
+import { MultiSelectModule } from 'primeng/multiselect';
+import { CascadeSelectModule } from 'primeng/cascadeselect';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { InputMaskModule } from 'primeng/inputmask';
+import { DropdownModule } from 'primeng/dropdown';
+import { ChipsModule } from 'primeng/chips';
+import { CalendarModule } from 'primeng/calendar';
+import { AutoCompleteModule } from 'primeng/autocomplete';
+import { FlashquestionsService } from '../../../../services/flashquestions.service';
 
 @Component({
   selector: 'app-flashquestions',
@@ -21,6 +20,7 @@ import {Poll} from "../../../../interfaces/poll.interface";
   imports: [
     CommonModule,
     FormsModule,
+    ButtonModule,
     AutoCompleteModule,
     CalendarModule,
     ChipsModule,
@@ -30,10 +30,10 @@ import {Poll} from "../../../../interfaces/poll.interface";
     CascadeSelectModule,
     MultiSelectModule,
     InputTextareaModule,
-    InputTextModule
+    InputTextModule,
   ],
   templateUrl: './flashquestions.component.html',
-  styleUrl: './flashquestions.component.scss'
+  styleUrl: './flashquestions.component.scss',
 })
 export class FlashquestionsComponent {
   isQuestionsend = signal(false);
@@ -42,8 +42,13 @@ export class FlashquestionsComponent {
   answers = this.flashquestionsService.getAnswers();
 
   saveQuestion() {
+    if (!this.questionAdmin.trim()) {
+      return;
+    }
     this.flashquestionsService.sendQuestion(this.questionAdmin);
     this.isQuestionsend.set(true);
-    // You can add additional logic to save the question here
+    setTimeout(() => {
+      this.isQuestionsend.set(false);
+    }, 3000);
   }
 }

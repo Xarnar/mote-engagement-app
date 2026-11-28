@@ -15,7 +15,7 @@ Checklist compartido entre agentes. Marca `[x]` al completar una tarea y agrega 
 ## Alta Prioridad (Concurrencia y Estabilidad)
 - [x] **M-04:** Eliminar estado global en memoria (`totalResponses`, `usersByActivity`, `previousEmotionUser`, `currentPoll`) migrando a consultas atómicas en MongoDB segmentadas por `roomId` y mapear Likert por ID/tipo de pregunta en lugar de índice fijo.
 - [x] **M-05:** Refactorizar `inactive-time.service.js` para evitar `throw` no capturado en `setInterval` y timers huérfanos no persistentes.
-- [ ] **M-10:** Corregir bugs de flujos en tiempo real: usar `user._id` del JWT en `joinRoom` cuando `userId` llegue vacío, emitir el documento guardado con `_id` en `saveActivityComment` para que `markAsDone` persista en MongoDB, agregar botón/flujo `closePoll` (o limpiar `pollSaved` por `pollId`) para permitir múltiples encuestas seguidas, y corregir color (`#fffec8`) + notificación visible de Flash Questions al estudiante.
+- [x] **M-10:** Corregir bugs de flujos en tiempo real: usar `user._id` del JWT en `joinRoom` cuando `userId` llegue vacío, emitir el documento guardado con `_id` en `saveActivityComment` para que `markAsDone` persista en MongoDB, agregar botón/flujo `closePoll` (o limpiar `pollSaved` por `pollId`) para permitir múltiples encuestas seguidas, y corregir color (`#fffec8`) + notificación visible de Flash Questions al estudiante.
 
 ## Media Prioridad (Higiene y Frontend)
 - [x] **M-06:** Evitar creación de usuarios fantasma en `GET /room/:roomCode/exists` al recargar página.

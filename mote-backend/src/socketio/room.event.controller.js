@@ -10,7 +10,7 @@ const roomService = new RoomService();
 const joinRoom = (io, client) => {
   client.on('joinRoom', async (data) => {
     try {
-      const { roomCode, token } = data || {};
+      const { roomCode, token, userId } = data || {};
 
       const user = await checkJWT(token);
       if (!user) {
@@ -26,7 +26,14 @@ const joinRoom = (io, client) => {
       }
 
       const isAdmin = user.rol === ROLES.ADMIN;
-      const effectiveUserId = String(user._id);
+      const effectiveUserId = String(user._id || userId || '');
+
+      client.data = {
+        ...(client.data || {}),
+        userId: effectiveUserId,
+        rol: user.rol,
+        roomCode,
+      };
 
       if (isAdmin) {
         client.join(`${roomCode}_AD`);
@@ -44,6 +51,9 @@ const joinRoom = (io, client) => {
         if (currentPoll) {
           client.emit('putPolls', currentPoll);
         }
+        if (room.currentFlashQuestion) {
+          client.emit('putFlashQuestionsAdmin', room.currentFlashQuestion);
+        }
       }
     } catch (error) {
       client.emit('error', 'Error join room.');
@@ -53,10 +63,15 @@ const joinRoom = (io, client) => {
 
   client.on('leaveRoom', async (data) => {
     try {
-      const { token, userId } = data || {};
+      const { roomCode, token, userId } = data || {};
       const user = token ? await checkJWT(token) : null;
-      const effectiveUserId = user ? String(user._id) : userId;
+      const effectiveUserId = user
+        ? String(user._id)
+        : userId || (client.data && client.data.userId) || '';
 
+      if (roomCode) {
+        client.leave(roomCode);
+      }
       if (effectiveUserId) {
         await inactiveTimeService.stopTimer(effectiveUserId);
       }
@@ -69,8 +84,12 @@ const joinRoom = (io, client) => {
     }
   });
 
-  client.on('adminLeaveRoom', async () => {
+  client.on('adminLeaveRoom', async (data) => {
     try {
+      const { roomCode } = data || {};
+      if (roomCode) {
+        client.leave(`${roomCode}_AD`);
+      }
       console.log('evento leaveroom ejecutando');
       client.disconnect();
       console.log('Cliente desconectado: ', client.id);

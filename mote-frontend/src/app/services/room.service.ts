@@ -25,6 +25,7 @@ export class RoomService implements OnDestroy {
 
   roomId: string = '';
   userId: string = '';
+  private joinedRoomCode: string = '';
 
   ngOnDestroy(): void {
     this.clearTimeOutSubscription();
@@ -48,12 +49,39 @@ export class RoomService implements OnDestroy {
   }
 
   joinRoom(roomCode: string, token?: string) {
+    if (!roomCode) {
+      return;
+    }
+
     if (!token) {
       token = this.tokenService.getToken();
     }
 
+    const rawSocket = this.socketService.getSocket()?.ioSocket;
+    const isConnected = Boolean(rawSocket && rawSocket.connected);
+    if (rawSocket && !isConnected) {
+      this.joinedRoomCode = '';
+      this.socketService.connect();
+    }
+
+    if (isConnected && this.joinedRoomCode === roomCode) {
+      return;
+    }
+
     const userId = this.getUserId();
+    if (userId && !localStorage.getItem('userId')) {
+      this.setUserId(userId);
+    }
+
+    this.joinedRoomCode = roomCode;
     this.socketService.emit<JoinRoom>('joinRoom', { roomCode, token, userId });
+
+    if (rawSocket && !(rawSocket as any).__moteDisconnectBound) {
+      (rawSocket as any).__moteDisconnectBound = true;
+      rawSocket.on('disconnect', () => {
+        this.joinedRoomCode = '';
+      });
+    }
 
     this.clearTimeOutSubscription();
     this.timeOutSubscription = this.socketService
@@ -75,7 +103,12 @@ export class RoomService implements OnDestroy {
     }
     const userId = this.getUserId();
     this.clearTimeOutSubscription();
-    localStorage.clear();
+    this.joinedRoomCode = '';
+    this.roomId = '';
+    localStorage.removeItem('roomId');
+    localStorage.removeItem('roomCode');
+    localStorage.removeItem('PollID');
+    localStorage.removeItem('pollSaved');
     this.socketService.emit<JoinRoom>('adminLeaveRoom', { roomCode, token, userId });
   }
 
@@ -85,7 +118,10 @@ export class RoomService implements OnDestroy {
     }
     const userId = this.getUserId();
     this.clearTimeOutSubscription();
+    this.joinedRoomCode = '';
     this.socketService.emit<JoinRoom>('leaveRoom', { roomCode, token, userId });
+    this.roomId = '';
+    this.userId = '';
     localStorage.clear();
   }
 
@@ -97,8 +133,12 @@ export class RoomService implements OnDestroy {
 
   getUserId(): string {
     const storageKey = 'userId';
-    const userId = localStorage.getItem(storageKey) || this.userId;
-    return userId || '';
+    const storedUserId = localStorage.getItem(storageKey) || this.userId;
+    if (storedUserId) {
+      return storedUserId;
+    }
+    const decoded = this.tokenService.decodeToken();
+    return decoded?.uuid || decoded?.uid || '';
   }
 
   getRoomCode(): string | undefined {

@@ -134,8 +134,8 @@ const sendPoll = (io, client) => {
       const currentPoll = poll.toObject();
       await setCurrentPoll(roomCode, poll._id);
 
-      client.broadcast.to(roomCode).emit('putPolls', currentPoll);
-      client.broadcast.to(roomCode).emit('success', 'Poll send success.');
+      io.to(roomCode).emit('putPolls', currentPoll);
+      io.to(roomCode).emit('success', 'Poll send success.');
     } catch (error) {
       console.error('Error sending poll:', error.message);
       client.emit('error', `Error sending poll. Stack: ${error.message}`);
@@ -153,7 +153,7 @@ const closePoll = (io, client) => {
       }
 
       await setCurrentPoll(roomCode, null);
-      client.broadcast.to(roomCode).emit('closePoll', 'Poll closed.');
+      io.to(roomCode).emit('closePoll', 'Poll closed.');
     } catch (error) {
       console.error('Error closing poll:', error.message);
       client.emit('error', `Error closing poll. Stack: ${error.message}`);
