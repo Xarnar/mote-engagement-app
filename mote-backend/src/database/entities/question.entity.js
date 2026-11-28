@@ -6,6 +6,10 @@ const questionSchema = new mongoose.Schema({
     enum: [typePoll.likert, typePoll.multipleOption, typePoll.singleOption],
     required: true,
   },
+  dimension: {
+    type: String,
+    enum: ['cognitive', 'emotional', 'behavioral'],
+  },
   question: {
     type: String,
     required: true,

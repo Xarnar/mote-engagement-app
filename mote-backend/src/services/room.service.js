@@ -46,18 +46,16 @@ class RoomService {
 
   async addUser(id, userId) {
     try {
-      const room = await Room.findById(id);
+      const room = await Room.findByIdAndUpdate(
+        id,
+        { $addToSet: { users: userId } },
+        { new: true }
+      );
       if (!room) {
         throw new Error('Room not found');
       }
 
-      const isUserAlreadyAdded = room.users.some((existingUserId) => existingUserId.equals(userId));
-      if (isUserAlreadyAdded) {
-        throw new Error('User is already added to the room');
-      }
-
-      room.users.push(userId);
-      return await room.save();
+      return room;
     } catch (error) {
       throw new Error(`Could not add user to room: ${error.message}`);
     }

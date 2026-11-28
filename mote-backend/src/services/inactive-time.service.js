@@ -2,31 +2,40 @@ const InactiveTime = require('../database/entities/inactive-time.entity');
 const RecordActivityService = require('./record-activity.service');
 const NotificationsService = require('./notifications.service');
 const activity = require('../../utils/enums/activity.enum');
-const moment = require('moment');
+
 const recordActivityService = new RecordActivityService();
 const notificationsService = new NotificationsService();
+
+const CHECK_INTERVAL_MS = 60 * 1000; // 1 minute
+const INACTIVITY_LIMIT_SECONDS = 900; // 15 minutes
+const SESSION_TTL_MS = 120 * 60 * 1000; // 2 hours
+
+// Runtime socket watchers (never persisted to MongoDB)
+const activeWatchers = new Map();
+let monitorInterval = null;
+
 class InactiveTimeService {
-  interval;
-  newActivity;
-  getInterval(){
-    if (this.interval) {
-      return this.interval;
-    }
-    return null;
-  }
-  async create(userId, interval) {
+  async create(userId, roomId = null) {
     try {
-      const newTimer = new InactiveTime({
-        userId: userId,
-        intervalId: interval,
-        lastActivity: new Date(),
-        inactiveTime: 0,
-      })
-      return await newTimer.save();
+      const normalizedUserId = String(userId);
+      const now = new Date();
+      return await InactiveTime.findOneAndUpdate(
+        { userId: normalizedUserId },
+        {
+          $set: {
+            roomId: roomId || undefined,
+            lastActivity: now,
+            inactiveTime: 0,
+            active: true,
+          },
+        },
+        { upsert: true, new: true }
+      );
     } catch (error) {
       throw new Error(`Error creating timer: ${error.message}`);
     }
   }
+
   async delete(id) {
     try {
       return await InactiveTime.findByIdAndDelete(id);
@@ -34,13 +43,15 @@ class InactiveTimeService {
       throw new Error(`Error deleting timer: ${error.message}`);
     }
   }
+
   async deleteByUserId(userId) {
     try {
-      return await InactiveTime.findOneAndDelete({ userId: userId });
+      return await InactiveTime.findOneAndDelete({ userId: String(userId) });
     } catch (error) {
       throw new Error(`Error deleting timer: ${error.message}`);
     }
   }
+
   async update(id, changes) {
     try {
       return await InactiveTime.findByIdAndUpdate(id, changes, { upsert: true, new: true });
@@ -48,65 +59,181 @@ class InactiveTimeService {
       throw new Error(`Error updating timer: ${error.message}`);
     }
   }
+
   async getByUuid(userId) {
     try {
-      const inactiveTime = await InactiveTime.findOne({ userId: userId });
-      return inactiveTime;
+      return await InactiveTime.findOne({ userId: String(userId) });
     } catch (error) {
       throw new Error(`Error checking if timer exists: ${error.message}`);
     }
   }
-  async getTimerByUserId(userId) {
-    const actualDate = moment();
-    let lastActivity = await recordActivityService.getByUserId(userId);
+
+  async getTimerByUserId(userId, roomId = null) {
+    const normalizedUserId = String(userId);
+    let lastActivity = await recordActivityService.getByUserId(normalizedUserId);
     if (!lastActivity) {
-      //create a new record activity
-      //create a new record activity
-      this.newActivity = await recordActivityService.create({ activityType: activity.joinRoom, userId: userId });
-      lastActivity = await recordActivityService.getByUserId(userId);
+      const activityPayload = {
+        activityType: activity.joinRoom,
+        userId: normalizedUserId,
+      };
+      if (roomId) {
+        activityPayload.roomId = roomId;
+      }
+      lastActivity = await recordActivityService.create(activityPayload);
     }
-    const timer = actualDate.diff(lastActivity.date);
-    const timerSeconds = moment.duration(timer).asSeconds();
-    return timerSeconds;
-  }
-  async initTimer(user, client) {
-    try {
-      this.interval = setInterval(async () => {
-        try {
 
-          const timer = await this.getTimerByUserId(user._id);
-          const inactiveTime = await this.getByUuid(user._id);
-          const timerObj = await this.update(inactiveTime._id, { inactiveTime: timer });
-          //console.log('Variable: ', timerObj.inactiveTime);
-          //change 'if' limit if you want to increase-decrease timeout limits (seconds) (900 seconds = 15 minutes)
-          if (timerObj.inactiveTime >= 900) {
-            this.newActivity = await recordActivityService.create({ activityType: activity.inactivity, userId: user._id });
-            notificationsService.InactiveTimeNotification(client);
-            await recordActivityService.create({ activityType: activity.inactivity, userId: user.uid });
-          }
-        } catch (error) {
-          throw new Error(`Error in timer: ${error.message || error}`);
+    const lastDate = lastActivity && lastActivity.date ? new Date(lastActivity.date) : new Date();
+    const diffMs = Math.max(0, Date.now() - lastDate.getTime());
+    return {
+      inactiveSeconds: diffMs / 1000,
+      lastActivityDate: lastDate,
+    };
+  }
+
+  ensureMonitorLoop() {
+    if (monitorInterval) {
+      return;
+    }
+
+    monitorInterval = setInterval(async () => {
+      try {
+        await this.checkActiveWatchers();
+      } catch (error) {
+        console.error('Error in inactivity monitor loop:', error.message || error);
+      }
+    }, CHECK_INTERVAL_MS);
+  }
+
+  async checkActiveWatchers() {
+    const now = Date.now();
+    const entries = Array.from(activeWatchers.entries());
+
+    for (const [userKey, watcher] of entries) {
+      try {
+        if (!watcher || now >= watcher.expiresAt || (watcher.client && watcher.client.connected === false)) {
+          await this.stopTimer(userKey, watcher ? watcher.clientId : null);
+          continue;
         }
-      }, 60000);//change if you want to modify validation frequency (milliseconds) (60000 = 1 minute)
-      //set ttl for the timer (class duration maybe)
-      const ttl = 120 * 60 * 1000;
-      setTimeout(() => {
-        //console.log('Timer stopped');
-        this.stopTimer(this.interval);
-      }, ttl)
 
-    } catch (error) {
-      throw new Error(`Error creating interval: ${error.message}`);
+        const { inactiveSeconds, lastActivityDate } = await this.getTimerByUserId(
+          userKey,
+          watcher.roomId
+        );
+
+        const timerObj = await InactiveTime.findOneAndUpdate(
+          { userId: userKey },
+          {
+            $set: {
+              roomId: watcher.roomId || undefined,
+              lastActivity: lastActivityDate,
+              inactiveTime: inactiveSeconds,
+              active: true,
+            },
+          },
+          { upsert: true, new: true }
+        );
+
+        if (timerObj && timerObj.inactiveTime >= INACTIVITY_LIMIT_SECONDS) {
+          const inactivityPayload = {
+            activityType: activity.inactivity,
+            userId: userKey,
+          };
+          if (watcher.roomId) {
+            inactivityPayload.roomId = watcher.roomId;
+          }
+          await recordActivityService.create(inactivityPayload);
+          if (watcher.client) {
+            await notificationsService.InactiveTimeNotification(watcher.client);
+          }
+        }
+      } catch (error) {
+        console.error(`Error checking inactivity for user ${userKey}:`, error.message || error);
+      }
     }
-    return Number(this.interval);
+
+    if (activeWatchers.size === 0 && monitorInterval) {
+      clearInterval(monitorInterval);
+      monitorInterval = null;
+    }
   }
-  async stopTimer(interval) {
-    try {
-      clearInterval(interval);
-    } catch (error) {
-      //throw new Error(`Error deleting interval: ${error.message}`);
+
+  async initTimer(userOrId, client, roomId = null) {
+    const userId =
+      userOrId && typeof userOrId === 'object' && userOrId._id
+        ? String(userOrId._id)
+        : String(userOrId);
+
+    if (!userId) {
+      return null;
     }
+
+    await this.create(userId, roomId);
+
+    const clientId = client ? client.id : null;
+    activeWatchers.set(userId, {
+      userId,
+      roomId,
+      client,
+      clientId,
+      expiresAt: Date.now() + SESSION_TTL_MS,
+    });
+
+    if (client && typeof client.once === 'function') {
+      client.once('disconnect', () => {
+        this.stopTimer(userId, clientId).catch((error) => {
+          console.error(`Error stopping timer on disconnect for user ${userId}:`, error.message);
+        });
+      });
+    }
+
+    this.ensureMonitorLoop();
+    return { userId, roomId, active: true };
+  }
+
+  async stopTimer(userId, expectedClientId = null) {
+    if (!userId) {
+      return;
+    }
+
+    const userKey = String(userId);
+    const currentWatcher = activeWatchers.get(userKey);
+    if (expectedClientId && currentWatcher && currentWatcher.clientId !== expectedClientId) {
+      return;
+    }
+
+    activeWatchers.delete(userKey);
+
+    if (activeWatchers.size === 0 && monitorInterval) {
+      clearInterval(monitorInterval);
+      monitorInterval = null;
+    }
+
+    try {
+      await InactiveTime.findOneAndUpdate(
+        { userId: userKey },
+        { $set: { active: false } }
+      );
+    } catch (error) {
+      console.error(`Error marking timer inactive for user ${userKey}:`, error.message);
+    }
+  }
+
+  stopAllTimers() {
+    activeWatchers.clear();
+    if (monitorInterval) {
+      clearInterval(monitorInterval);
+      monitorInterval = null;
+    }
+  }
+
+  getActiveWatchersCount() {
+    return activeWatchers.size;
   }
 }
 
-module.exports = { InactiveTimeService };
+module.exports = {
+  InactiveTimeService,
+  INACTIVITY_LIMIT_SECONDS,
+  CHECK_INTERVAL_MS,
+  SESSION_TTL_MS,
+};

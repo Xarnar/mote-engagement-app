@@ -30,8 +30,23 @@ const dashboardEmotions = new mongoose.Schema({
   roomId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Room',
-    required: true
-  }
+    required: true,
+    unique: true,
+  },
+  userEmotions: [
+    {
+      _id: false,
+      userId: {
+        type: String,
+        required: true,
+      },
+      emotion: {
+        type: String,
+        enum: ['surprised', 'afraid', 'angry', 'sad', 'happy'],
+        required: true,
+      },
+    },
+  ],
 });
 
 const DashboardEmotions = mongoose.model('DashboardEmotions', dashboardEmotions);

@@ -1,8 +1,9 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const RoomService = require('../services/room.service');
 const { DashboardEmotionsService } = require('../services/dashboard-emotions.service');
-const { generateJWT } = require('./../helpers/generate-jwt.helper');
+const { generateJWT, verifyRawJWT } = require('./../helpers/generate-jwt.helper');
 const validatorHandler = require('../middlewares/validator.handler');
 const { verifyJWT, checkRole, ROLES } = require('../middlewares/auth.handler');
 const {
@@ -20,8 +21,6 @@ const dashboardActivityService = new DashboardActivityService();
 
 const { DashboardPollResponseService } = require('../services/dashboard-poll-response.service');
 const dashboardPollResponseService = new DashboardPollResponseService();
-const UserService = require('../services/user.service');
-const userService = new UserService();
 
 // Ruta pública para verificar si una sala existe por PIN (estudiantes)
 router.get(
@@ -32,12 +31,46 @@ router.get(
       const { roomCode } = req.params;
       const exists = await roomService.exists(roomCode);
       if (exists) {
-        const user = await userService.create({ rol: ROLES.USER });
-        const token = await generateJWT(user._id, user.rol);
+        const authHeader = req.headers['authorization'];
+        const existingToken =
+          authHeader && authHeader.startsWith('Bearer ')
+            ? authHeader.slice(7).trim()
+            : '';
+        const existingPayload = existingToken ? verifyRawJWT(existingToken) : null;
+
+        let userId;
+        let token;
+
+        if (
+          existingPayload &&
+          existingPayload.rol === ROLES.USER &&
+          existingPayload.uuid &&
+          mongoose.Types.ObjectId.isValid(existingPayload.uuid)
+        ) {
+          userId = String(existingPayload.uuid);
+          if (
+            existingPayload.guest === true &&
+            String(existingPayload.roomId) === String(exists._id)
+          ) {
+            token = existingToken;
+          } else {
+            token = await generateJWT(userId, ROLES.USER, {
+              guest: true,
+              roomId: String(exists._id),
+            });
+          }
+        } else {
+          userId = new mongoose.Types.ObjectId().toString();
+          token = await generateJWT(userId, ROLES.USER, {
+            guest: true,
+            roomId: String(exists._id),
+          });
+        }
+
         res.status(200).json({
           ok: true,
           token,
-          userId: user._id,
+          userId,
           roomId: exists._id,
         });
       } else {
@@ -151,6 +184,7 @@ router.delete(
   async (req, res, next) => {
     try {
       const { roomCode } = req.params;
+      dashboardActivityService.clearIntervalByRoomId(roomCode);
       await roomService.deleteRoom(roomCode);
       res.status(200).json({ message: 'Room deleted successfully' });
     } catch (error) {

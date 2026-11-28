@@ -1,38 +1,53 @@
 const { DashboardActivity } = require('../database/entities/dashboard-activity.entity');
 const activity = require('./../../utils/enums/activity.enum');
 
-const usersByActivity = new Map(Object.values(activity).map(activityType => [activityType, new Set()]));
+const TEN_MINUTES_MS = 10 * 60 * 1000;
+const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
-let intervalIds = [];
+// Runtime timer handles indexed by roomId (never shared business state)
+const roomIntervals = new Map();
+
 class DashboardActivityService {
-  constructor() {
-
-  }
-  //create and inititialize a document for each activityType
   async createAll(roomId) {
     try {
       const activities = Object.values(activity);
       for (const activityType of activities) {
-        const newDashboardActivity = await new DashboardActivity({ activityType: activityType, roomId: roomId });
-        await newDashboardActivity.save();
+        await DashboardActivity.findOneAndUpdate(
+          { roomId, activityType },
+          {
+            $setOnInsert: {
+              roomId,
+              activityType,
+              count: 0,
+              historial: [],
+              activeUsers: [],
+              createAt: new Date(),
+              updateAt: new Date(),
+            },
+          },
+          { upsert: true, new: true }
+        );
       }
 
-      //initialize interval for update historial for each activityType in activities
-      const tenMinutes = 10 * 60 * 1000; // 1 minutes for test
-      const intervalId = setInterval(async () => {
-        for (const activityType of activities) {
-          await this.updateHistorialDashboardActivity(roomId, activityType);
-        }
-      }, tenMinutes);
-      // resolve the intervalId
-      intervalIds.push(intervalId); //save intervalId
+      const roomKey = String(roomId);
+      this.clearIntervalByRoomId(roomKey);
 
-      //call cleanInterval if the time is 2 hours
-      const twoHours = 2 * 60 * 60 * 1000;
-      setTimeout(() => {
-        clearInterval(intervalId);
-        console.log('Interval cleared after 2 hours.');
-      }, twoHours);
+      const intervalId = setInterval(async () => {
+        try {
+          for (const activityType of activities) {
+            await this.updateHistorialDashboardActivity(roomId, activityType);
+          }
+        } catch (error) {
+          console.error(`Error updating historial for room ${roomKey}:`, error.message);
+        }
+      }, TEN_MINUTES_MS);
+
+      const timeoutId = setTimeout(() => {
+        this.clearIntervalByRoomId(roomKey);
+        console.log(`Interval cleared after 2 hours for room ${roomKey}.`);
+      }, TWO_HOURS_MS);
+
+      roomIntervals.set(roomKey, { intervalId, timeoutId });
     } catch (error) {
       throw new Error(`Error creating DashboardActivity: ${error.message}`);
     }
@@ -40,7 +55,7 @@ class DashboardActivityService {
 
   async getAll() {
     try {
-      return await DashboardActivity.find();
+      return await DashboardActivity.find().select('-activeUsers');
     } catch (error) {
       throw new Error(`Error fetching all DashboardActivity: ${error.message}`);
     }
@@ -48,60 +63,90 @@ class DashboardActivityService {
 
   async getById(roomId) {
     try {
-      return await DashboardActivity.find({ roomId: roomId });
+      return await DashboardActivity.find({ roomId }).select('-activeUsers');
     } catch (error) {
       throw new Error(`Error fetching DashboardActivity by ID: ${error.message}`);
     }
   }
+
+  clearIntervalByRoomId(roomId) {
+    if (!roomId) {
+      return;
+    }
+    const roomKey = String(roomId);
+    const entry = roomIntervals.get(roomKey);
+    if (!entry) {
+      return;
+    }
+    clearInterval(entry.intervalId);
+    clearTimeout(entry.timeoutId);
+    roomIntervals.delete(roomKey);
+  }
+
   async clearAllIntervals() {
-    if (intervalIds.length === 0) {
+    if (roomIntervals.size === 0) {
       console.log('There are no intervals to clear.');
       return;
     }
 
-    for (const intervalId of intervalIds) {
-      console.log('Clearing interval: ', intervalId);
-      clearInterval(intervalId);
+    for (const [roomKey, entry] of roomIntervals.entries()) {
+      clearInterval(entry.intervalId);
+      clearTimeout(entry.timeoutId);
+      roomIntervals.delete(roomKey);
     }
-    intervalIds = []; // Reset the array
     console.log('All intervals cleared.');
   }
 
-  //updateDataDashboardActivity
   async updateDataDashboardActivity(roomId, userId, activityType) {
-    //get document by roomId and activityType
-
-    //verify if the user exists in previousActivityUser
-    console.log('activityMap', activityType,usersByActivity.get(activityType));
-    if (!usersByActivity.get(activityType).has(userId)) {
-      const updateActivity = await DashboardActivity.findOneAndUpdate(
-        { roomId: roomId, activityType: activityType },
-        { $inc: { count: +1 } },
-        { new: true }
-      );
-      usersByActivity.get(activityType).add(userId);
-      return updateActivity;
+    if (!roomId || !userId || !activityType) {
+      return null;
     }
 
-
-  }
-  async updateHistorialDashboardActivity(roomId, activityType) {
-    const doc = await DashboardActivity.findOne({ roomId: roomId, activityType: activityType });
-    //restart previousActivityUser
-    usersByActivity.get(activityType).clear();
-    return await DashboardActivity.findOneAndUpdate(
-      { roomId: roomId, activityType: activityType },
+    const normalizedUserId = String(userId);
+    const updatedActivity = await DashboardActivity.findOneAndUpdate(
       {
-        $push: { historial: doc.count }, // Push the current count to historial
-        $set: {
-          updateAt: Date.now(), // Update updateAt
-          count: 0 // Reset count
-        }
+        roomId,
+        activityType,
+        activeUsers: { $ne: normalizedUserId },
       },
-      { new: true }
+      {
+        $addToSet: { activeUsers: normalizedUserId },
+        $inc: { count: 1 },
+        $set: { updateAt: new Date() },
+      },
+      {
+        new: true,
+        projection: { activeUsers: 0 },
+      }
+    );
+
+    return updatedActivity;
+  }
+
+  async updateHistorialDashboardActivity(roomId, activityType) {
+    return await DashboardActivity.findOneAndUpdate(
+      { roomId, activityType },
+      [
+        {
+          $set: {
+            historial: {
+              $concatArrays: [
+                { $ifNull: ['$historial', []] },
+                [{ $ifNull: ['$count', 0] }],
+              ],
+            },
+            count: 0,
+            activeUsers: [],
+            updateAt: new Date(),
+          },
+        },
+      ],
+      {
+        new: true,
+        projection: { activeUsers: 0 },
+      }
     );
   }
-
 }
 
 module.exports = { DashboardActivityService };

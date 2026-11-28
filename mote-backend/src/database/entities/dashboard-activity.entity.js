@@ -29,8 +29,14 @@ const dashboardActivity = new mongoose.Schema({
     {
       type: Number,
     }
-  ]
+  ],
+  activeUsers: {
+    type: [String],
+    default: [],
+  },
 });
+
+dashboardActivity.index({ roomId: 1, activityType: 1 }, { unique: true });
 
 const DashboardActivity = mongoose.model('DashboardActivity', dashboardActivity);
 module.exports = { DashboardActivity };

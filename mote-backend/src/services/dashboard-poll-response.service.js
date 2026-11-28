@@ -1,14 +1,18 @@
-// Import the DashboardPollResponse entity
 const { DashboardPollResponse } = require('../database/entities/dashboard-poll-response.entity');
-let updatesAcumulate = {
-  cognitive: 0,
-  emotional: 0,
-  behavioral: 0
+
+const normalizeDimensionUpdate = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return { sum: value, count: 1 };
+  }
+  if (value && typeof value === 'object') {
+    const sum = Number(value.sum) || 0;
+    const count = Number(value.count) || 0;
+    return { sum, count };
+  }
+  return { sum: 0, count: 0 };
 };
-let lastRoomId = null;
+
 class DashboardPollResponseService {
-
-
   async create(data) {
     try {
       const newDashboardPollResponse = new DashboardPollResponse(data);
@@ -28,53 +32,69 @@ class DashboardPollResponseService {
 
   async getById(roomId) {
     try {
-      return await DashboardPollResponse.findOne({ roomId: roomId });
+      return await DashboardPollResponse.findOne({ roomId });
     } catch (error) {
       throw new Error(`Error fetching DashboardPollResponse by ID: ${error.message}`);
     }
   }
 
-  async updateResponses(roomId, updateValues, totalResponses) {
-
-
-
+  async updateResponses(roomId, updateValues = {}) {
     try {
-      if (roomId !== lastRoomId) {
-        // Reset updatesAcumulate if the roomId has changed
-        updatesAcumulate = {
-          cognitive: 0,
-          emotional: 0,
-          behavioral: 0
-        };
-        lastRoomId = roomId; // Update lastRoomId to the current roomId
-      }
-      // Iterar sobre cada clave en updates y sumar los valores a updatesAcumulate
-      Object.keys(updateValues).forEach(key => {
-        if (Object.prototype.hasOwnProperty.call(updatesAcumulate, key)) {
-          updatesAcumulate[key] += updateValues[key];
-        }
-      });
-      const dividedValues = {
-        cognitive: updatesAcumulate.cognitive / totalResponses,
-        emotional: updatesAcumulate.emotional / totalResponses,
-        behavioral: updatesAcumulate.behavioral / totalResponses,
-      };
-      console.log(updatesAcumulate);
-      // Finalmente, actualizar los valores divididos
+      const cognitive = normalizeDimensionUpdate(updateValues.cognitive);
+      const emotional = normalizeDimensionUpdate(updateValues.emotional);
+      const behavioral = normalizeDimensionUpdate(updateValues.behavioral);
+      const now = new Date();
+
       const finalUpdatedResponse = await DashboardPollResponse.findOneAndUpdate(
-        { roomId: roomId },
-        { $set: dividedValues },
-        { new: true }
+        { roomId },
+        [
+          {
+            $set: {
+              createAt: { $ifNull: ['$createAt', now] },
+              updateAt: now,
+              totalResponses: { $add: [{ $ifNull: ['$totalResponses', 0] }, 1] },
+              cognitiveSum: { $add: [{ $ifNull: ['$cognitiveSum', 0] }, cognitive.sum] },
+              cognitiveCount: { $add: [{ $ifNull: ['$cognitiveCount', 0] }, cognitive.count] },
+              emotionalSum: { $add: [{ $ifNull: ['$emotionalSum', 0] }, emotional.sum] },
+              emotionalCount: { $add: [{ $ifNull: ['$emotionalCount', 0] }, emotional.count] },
+              behavioralSum: { $add: [{ $ifNull: ['$behavioralSum', 0] }, behavioral.sum] },
+              behavioralCount: { $add: [{ $ifNull: ['$behavioralCount', 0] }, behavioral.count] },
+            },
+          },
+          {
+            $set: {
+              cognitive: {
+                $cond: [
+                  { $gt: ['$cognitiveCount', 0] },
+                  { $divide: ['$cognitiveSum', '$cognitiveCount'] },
+                  0,
+                ],
+              },
+              emotional: {
+                $cond: [
+                  { $gt: ['$emotionalCount', 0] },
+                  { $divide: ['$emotionalSum', '$emotionalCount'] },
+                  0,
+                ],
+              },
+              behavioral: {
+                $cond: [
+                  { $gt: ['$behavioralCount', 0] },
+                  { $divide: ['$behavioralSum', '$behavioralCount'] },
+                  0,
+                ],
+              },
+            },
+          },
+        ],
+        { new: true, upsert: true }
       );
+
       return finalUpdatedResponse;
     } catch (error) {
       throw new Error(`Error updating fields in DashboardPollResponse: ${error.message}`);
     }
-
-
-
   }
-
 }
 
 module.exports = { DashboardPollResponseService };

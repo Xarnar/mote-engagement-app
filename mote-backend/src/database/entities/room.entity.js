@@ -26,6 +26,11 @@ const roomSchema = new mongoose.Schema({
   endedAt: {
     type: Date,
   },
+  currentPoll: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Poll',
+    default: null,
+  },
 });
 
 const Room = mongoose.model('Room', roomSchema);

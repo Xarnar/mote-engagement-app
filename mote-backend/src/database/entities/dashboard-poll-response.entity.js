@@ -15,10 +15,46 @@ const dashboardPollResponse = new mongoose.Schema({
     required: true,
     default: 0,
   },
+  cognitiveSum: {
+    type: Number,
+    required: true,
+    default: 0,
+  },
+  cognitiveCount: {
+    type: Number,
+    required: true,
+    default: 0,
+  },
+  emotionalSum: {
+    type: Number,
+    required: true,
+    default: 0,
+  },
+  emotionalCount: {
+    type: Number,
+    required: true,
+    default: 0,
+  },
+  behavioralSum: {
+    type: Number,
+    required: true,
+    default: 0,
+  },
+  behavioralCount: {
+    type: Number,
+    required: true,
+    default: 0,
+  },
+  totalResponses: {
+    type: Number,
+    required: true,
+    default: 0,
+  },
   roomId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Room',
-    required: true
+    required: true,
+    unique: true,
   },
   createAt: {
     type: Date,

@@ -1,8 +1,8 @@
 const { DashboardEmotions } = require('../database/entities/dashboard-emotions.entity');
-const previousEmotionUser = {};
+
+const VALID_EMOTIONS = ['surprised', 'afraid', 'angry', 'sad', 'happy'];
 
 class DashboardEmotionsService {
-
   async create(data) {
     try {
       const newDashboardEmotions = new DashboardEmotions(data);
@@ -14,52 +14,103 @@ class DashboardEmotionsService {
 
   async getAll() {
     try {
-      return await DashboardEmotions.find();
+      return await DashboardEmotions.find().select('-userEmotions');
     } catch (error) {
       throw new Error(`Error fetching all DashboardEmotions: ${error.message}`);
     }
   }
+
   async getById(roomId) {
     try {
-      return await DashboardEmotions.findOne({ roomId: roomId });
+      return await DashboardEmotions.findOne({ roomId }).select('-userEmotions');
     } catch (error) {
       throw new Error(`Error fetching DashboardEmotions by ID: ${error.message}`);
     }
   }
+
   async updateEmotion(emotion, userId, roomId) {
-    let emotionsDashboard;
-    console.log("dictionary: ", previousEmotionUser);
-    //find the registry more actual
-    //fin in diccionary if existe userId
-    console.log("previous emotion: ", previousEmotionUser[userId])
-    if (previousEmotionUser[userId]) {
-      const documentEmotions = await DashboardEmotions.findOne({ roomId: roomId });
-      //if value of emotion is 0, not update
-      if (documentEmotions[previousEmotionUser[userId]] != 0) {
-        emotionsDashboard=await DashboardEmotions.findOneAndUpdate(
-          { roomId: roomId },
-          { $inc: { [previousEmotionUser[userId]]: -1 } },
-          { new: true }
-        );
-        console.log("update emotion: ", previousEmotionUser[userId]);
-      }
-      // Actualizar el registro del usuario con la nueva emoción
-      emotionsDashboard=await DashboardEmotions.findOneAndUpdate(
-        { roomId: roomId },
-        { $inc: { [emotion]: +1 } },
-        { new: true }
-      );
-    } else {
-      emotionsDashboard=await DashboardEmotions.findOneAndUpdate(
-        { roomId: roomId },
-        { $inc: { [emotion]: +1 } },
-        { new: true }
-      );
+    if (!roomId || !userId || !VALID_EMOTIONS.includes(emotion)) {
+      return null;
     }
-    previousEmotionUser[userId] = emotion;
+
+    const normalizedUserId = String(userId);
+    const emotionUpdates = VALID_EMOTIONS.reduce((acc, emo) => {
+      if (emo === emotion) {
+        acc[emo] = {
+          $cond: [
+            { $eq: ['$_prevEmotion', emotion] },
+            { $ifNull: [`$${emo}`, 0] },
+            { $add: [{ $ifNull: [`$${emo}`, 0] }, 1] },
+          ],
+        };
+      } else {
+        acc[emo] = {
+          $cond: [
+            { $eq: ['$_prevEmotion', emo] },
+            { $max: [0, { $subtract: [{ $ifNull: [`$${emo}`, 0] }, 1] }] },
+            { $ifNull: [`$${emo}`, 0] },
+          ],
+        };
+      }
+      return acc;
+    }, {});
+
+    const emotionsDashboard = await DashboardEmotions.findOneAndUpdate(
+      { roomId },
+      [
+        {
+          $set: {
+            _prevEmotion: {
+              $let: {
+                vars: {
+                  matched: {
+                    $arrayElemAt: [
+                      {
+                        $filter: {
+                          input: { $ifNull: ['$userEmotions', []] },
+                          as: 'entry',
+                          cond: { $eq: ['$$entry.userId', normalizedUserId] },
+                        },
+                      },
+                      0,
+                    ],
+                  },
+                },
+                in: '$$matched.emotion',
+              },
+            },
+          },
+        },
+        {
+          $set: {
+            ...emotionUpdates,
+            userEmotions: {
+              $concatArrays: [
+                {
+                  $filter: {
+                    input: { $ifNull: ['$userEmotions', []] },
+                    as: 'entry',
+                    cond: { $ne: ['$$entry.userId', normalizedUserId] },
+                  },
+                },
+                [{ userId: normalizedUserId, emotion }],
+              ],
+            },
+          },
+        },
+        {
+          $unset: '_prevEmotion',
+        },
+      ],
+      {
+        new: true,
+        upsert: true,
+        projection: { userEmotions: 0 },
+      }
+    );
+
     return emotionsDashboard;
   }
-  //create a service for use updateoNE
 }
 
-module.exports = { DashboardEmotionsService };
+module.exports = { DashboardEmotionsService, VALID_EMOTIONS };

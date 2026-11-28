@@ -44,6 +44,7 @@ var questions = [
   {
     _id: ObjectId("6595c89f4d53ba532e03b82d"),
     type: "Single Option",
+    dimension: "behavioral",
     question: "¿Con qué frecuencia participas activamente en las discusiones durante las clases?",
     answers: [
       { option: 1, text: "Diariamente", correct: false, _id: ObjectId("6577c3fd7be3e4528aac6274") },
@@ -57,6 +58,7 @@ var questions = [
   {
     _id: ObjectId("6595c93c4d53ba532e03b82f"),
     type: "Likert",
+    dimension: "emotional",
     question: "¿Cómo describirías tu nivel de interés en los temas tratados en esta clase?",
     answers: [
       { option: 1, text: "Muy interesado/a", correct: false, _id: ObjectId("6577c3fd7be3e4528aac6274") },
@@ -70,6 +72,7 @@ var questions = [
   {
     _id: ObjectId("6595c9914d53ba532e03b830"),
     type: "Single Option",
+    dimension: "cognitive",
     question: "¿Qué tan útiles encuentras las actividades y métodos de enseñanza utilizados en esta clase para fomentar tu participación y aprendizaje?",
     answers: [
       { option: 1, text: "Muy útiles", correct: false, _id: ObjectId("6577c3fd7be3e4528aac6274") },
@@ -83,6 +86,7 @@ var questions = [
   {
     _id: ObjectId("65ce996e09f052e45a26d456"),
     type: "Likert",
+    dimension: "cognitive",
     question: "¿Presté atención a mis estudios?",
     answers: [
       { option: 1, text: "Muy interesado/a", correct: false, _id: ObjectId("6577c3fd7be3e4528aac6274") },
@@ -96,6 +100,7 @@ var questions = [
   {
     _id: ObjectId("65ce9a1509f052e45a26d457"),
     type: "Likert",
+    dimension: "emotional",
     question: "¿Cuando trabajábamos en algo en clase, sentía interés?",
     answers: [
       { option: 1, text: "Muy interesado/a", correct: false, _id: ObjectId("6577c3fd7be3e4528aac6274") },
@@ -109,6 +114,7 @@ var questions = [
   {
     _id: ObjectId("65ce9a6509f052e45a26d458"),
     type: "Likert",
+    dimension: "behavioral",
     question: "¿Me comprometí con el tema en cuestión?",
     answers: [
       { option: 1, text: "Muy interesado/a", correct: false, _id: ObjectId("6577c3fd7be3e4528aac6274") },

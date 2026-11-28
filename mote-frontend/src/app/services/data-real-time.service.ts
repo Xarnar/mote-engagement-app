@@ -206,8 +206,10 @@ export class DataRealTimeService implements OnInit {
 
   // get to dashboard-activities/clearIntervals
   clearIntervals(): Observable<{ message: string }> {
+    const roomId = this.roomService.getRoomId();
+    const query = roomId ? `?roomId=${encodeURIComponent(roomId)}` : '';
     return this.http.get<any>(
-      `${this.apiUrl}/dashboard-activities/clearIntervals`
+      `${this.apiUrl}/dashboard-activities/clearIntervals${query}`
     );
   }
 }

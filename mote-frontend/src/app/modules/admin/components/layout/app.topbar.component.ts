@@ -103,9 +103,9 @@ export class AppTopBarComponent implements OnInit {
         return this.layoutService.tabs;
     }
     logout() {
+        this.dataRealTimeService.clearIntervals().subscribe();
         localStorage.clear();
         this.tokenService.removeToken();
-        this.dataRealTimeService.clearIntervals().subscribe();
         this.router.navigate(['/admin']);
         this.authGoogleService.signOut();
         //recharge page for generate new id token

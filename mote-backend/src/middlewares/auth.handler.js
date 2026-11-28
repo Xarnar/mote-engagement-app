@@ -43,6 +43,17 @@ async function verifyJWT(req, res, next) {
       return next(boom.unauthorized('Invalid token payload'));
     }
 
+    if (payload.guest === true && payload.rol === ROLES.USER) {
+      req.user = {
+        _id: payload.uuid,
+        rol: ROLES.USER,
+        status: true,
+        guest: true,
+        roomId: payload.roomId || null,
+      };
+      return next();
+    }
+
     const user = await userService.getById(payload.uuid);
     if (!user || user.status === false) {
       return next(boom.unauthorized('User not found or inactive'));

@@ -1,15 +1,25 @@
+const Room = require('../../database/entities/room.entity');
 
-let currentPoll = null; // Encuesta actual
-const eventRegistry = []; // Registro de eventos
+const getCurrentPoll = async (roomCode) => {
+  if (!roomCode) {
+    return null;
+  }
+  const room = await Room.findOne({ code: roomCode }).populate({
+    path: 'currentPoll',
+    populate: { path: 'questions' },
+  });
+  return room && room.currentPoll ? room.currentPoll.toObject() : null;
+};
 
-const getCurrentPoll = () => {
-  return currentPoll;
-}
-const getEventRegistry = () => {
-  return eventRegistry;
-}
-const setCurrentPoll = (poll) => {
-  currentPoll = poll;
-}
+const setCurrentPoll = async (roomCode, pollId) => {
+  if (!roomCode) {
+    return null;
+  }
+  return await Room.findOneAndUpdate(
+    { code: roomCode },
+    { $set: { currentPoll: pollId || null } },
+    { new: true }
+  );
+};
 
-module.exports = { getCurrentPoll, setCurrentPoll, getEventRegistry }
+module.exports = { getCurrentPoll, setCurrentPoll };

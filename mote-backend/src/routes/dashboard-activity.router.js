@@ -17,8 +17,12 @@ router.get('/', async (req, res, next) => {
 //router for clean intervals
 router.get('/clearIntervals', async (req, res, next) => {
   try {
-    //wait to all promises to resolve
-    dashboardActivityService.clearAllIntervals();
+    const { roomId } = req.query;
+    if (roomId) {
+      dashboardActivityService.clearIntervalByRoomId(roomId);
+    } else {
+      await dashboardActivityService.clearAllIntervals();
+    }
     res.json({ message: 'Intervals cleared.' });
   } catch (error) {
     next(error);
