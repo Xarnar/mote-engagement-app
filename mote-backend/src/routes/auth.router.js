@@ -1,51 +1,24 @@
 const express = require('express');
-const { generateJWT } = require('./../helpers/generate-jwt.helper')
+const validatorHandler = require('../middlewares/validator.handler');
+const { googleLoginDto } = require('../dtos/auth.dtos');
+const AuthService = require('../services/auth.service');
+
 const router = express.Router();
-const UserService = require('../services/user.service');
-const userService = new UserService();
+const authService = new AuthService();
 
-// Ruta para autenticar un usuario
-router.post('/login', async (req, res, next) => {
-  try {
-    const data = req.body;
-    let newUser;
-
-    // Check if user exists
-    const userExists = await userService.getByEmail(data.email);
-
-    if (!userExists) {
-      // Create new user
-      if (data.rol === 'ADMIN_ROLE' || data.rol === 'admin') {
-        newUser = await userService.createAdmin({
-          name: data.name,
-          email: data.email,
-          avatar: data.avatar,
-          rol: 'ADMIN_ROLE'
-        });
-      } else {
-        newUser = await userService.create({
-          name: data.name,
-          email: data.email,
-          idGoogle: data.aud,
-          avatar: data.picture,
-          rol: 'USER_ROLE'
-        });
-      }
-    } else {
-      // Get user from database
-      newUser = userExists;
+// Ruta para autenticar un usuario con Google ID Token
+router.post(
+  '/login',
+  validatorHandler(googleLoginDto, 'body'),
+  async (req, res, next) => {
+    try {
+      const { idToken } = req.body;
+      const result = await authService.loginWithGoogle(idToken);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
     }
-
-    const token = await generateJWT(newUser._id);
-
-    res.status(200).json({
-      ok: true,
-      token: token,
-      userId: newUser._id,
-    });
-  } catch (error) {
-    next(error);
   }
-});
+);
 
 module.exports = router;

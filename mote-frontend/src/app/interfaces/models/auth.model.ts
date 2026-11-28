@@ -6,4 +6,5 @@ export interface ResponseLoginDashboard {
   ok: boolean;
   token: string;
   userId: string;
+  rol?: string;
 }

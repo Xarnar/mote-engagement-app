@@ -22,31 +22,18 @@ export class LoginDashboardComponent implements OnInit {
     }
   }
 
-  private decodeToken(token: string) {
-    const base64Url = token.split('.')[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(this.decodeBase64(base64));
-  }
-
-  private decodeBase64(base64: string) {
-    const decodedString = atob(base64);
-    return decodeURIComponent(
-      Array.prototype.map
-        .call(decodedString, (c) => {
-          return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-        })
-        .join('')
-    );
-  }
-
   handleLogin(response: any) {
-    if (response) {
-      const payLoad = this.decodeToken(response.credential);
-      this.authService.login('admin', payLoad).subscribe((res) => {
-        this.ngZone.run(() => {
-          this.authService.setAndStoreUserRole('teacher');
-          this.router.navigate(['/dashboard']);
-        });
+    if (response?.credential) {
+      this.authService.login(response.credential).subscribe({
+        next: () => {
+          this.ngZone.run(() => {
+            this.authService.setAndStoreUserRole('teacher');
+            this.router.navigate(['/dashboard']);
+          });
+        },
+        error: (err) => {
+          console.error('Error al iniciar sesión con Google:', err);
+        },
       });
     }
   }

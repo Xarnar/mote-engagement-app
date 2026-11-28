@@ -8,7 +8,7 @@ Checklist compartido entre agentes. Marca `[x]` al completar una tarea y agrega 
 - [x] **DOC-01:** Auditoría técnica inicial en `INFORME_AUDITORIA_PROYECTO_MOTE.md`.
 
 ## Urgente (Seguridad y Crashes)
-- [ ] **M-01:** Blindar `POST /api/v1/auth/login` validando el token de Google en backend con `google-auth-library` (eliminar aceptación ciega de `req.body.rol`).
+- [x] **M-01:** Blindar `POST /api/v1/auth/login` validando el token de Google en backend con `google-auth-library` (eliminar aceptación ciega de `req.body.rol`).
 - [ ] **M-02:** Crear middleware JWT y proteger rutas REST (`/users`, `/polls`, `/questions`, `/room`, `/recordActivities`); agregar `validatorHandler` faltante en `/room` y corregir `'params'` en `poll.router.js`.
 - [x] **M-03:** Corregir crashes en backend: importar `RoomService` en `poll.event.controller.js`, mover middlewares de error después de `routerApi(app)` en `app.js`, corregir `GET /:roomCode` y `PATCH` duplicado en `room.router.js`.
 

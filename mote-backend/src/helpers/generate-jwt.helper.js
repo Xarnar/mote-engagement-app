@@ -3,10 +3,10 @@ const config = require('../config/config');
 const UserService = require('../services/user.service');
 const userService = new UserService();
 
-const generateJWT = (uuid = '') => {
+const generateJWT = (uuid = '', rol = undefined) => {
   return new Promise((resolve, reject) => {
 
-    const payload = { uuid };
+    const payload = rol ? { uuid, rol } : { uuid };
 
     jwt.sign(payload, config.secretPrivateKey, {
       expiresIn: '2h'// El token expira en 4 horas (ajusta según tus necesidades)

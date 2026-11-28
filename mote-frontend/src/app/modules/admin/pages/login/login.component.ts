@@ -56,14 +56,19 @@ export class LoginComponent implements OnInit, AfterViewInit {
     }
 
     handleLogin(response: any) {
-        if (response) {
+        if (response?.credential) {
             const payLoad = this.decodeToken(response.credential);
-            sessionStorage.setItem('loggedInUser', JSON.stringify(payLoad));
-            this.authService.login('admin', payLoad).subscribe((res) => {
-                this.ngZone.run(() => {
-                    this.authService.setAndStoreUserRole('teacher');
-                    this.router.navigate(['/admin/panel']);
-                });
+            this.authService.login(response.credential).subscribe({
+                next: () => {
+                    sessionStorage.setItem('loggedInUser', JSON.stringify(payLoad));
+                    this.ngZone.run(() => {
+                        this.authService.setAndStoreUserRole('teacher');
+                        this.router.navigate(['/admin/panel']);
+                    });
+                },
+                error: (err) => {
+                    console.error('Error al iniciar sesión con Google:', err);
+                },
             });
         }
     }

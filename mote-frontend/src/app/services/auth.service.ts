@@ -21,18 +21,9 @@ export class AuthService {
     private http: HttpClient,
     private roomService: RoomService
   ) { }
-  //token = ''
-  login(rol = '', data = {email:'',aud:'',name:'',picture:''}): Observable<ResponseLoginDashboard> {
-    const info = {
-      rol: rol,
-      name: data.name,
-      email: data.email,
-      aud: data.aud,
-      picture: data.picture
-    };
-    console.log(info);
+  login(idToken: string): Observable<ResponseLoginDashboard> {
     return this.http
-      .post<ResponseLoginDashboard>(`${this.apiUrl}/auth/login`, info)
+      .post<ResponseLoginDashboard>(`${this.apiUrl}/auth/login`, { idToken })
       .pipe(
         tap((res) => {
           if (res.ok) {
