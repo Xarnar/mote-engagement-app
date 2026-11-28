@@ -23,4 +23,4 @@ Checklist compartido entre agentes. Marca `[x]` al completar una tarea y agrega 
 - [x] **M-08:** Limpiar frontend: eliminar `src/app/demo/`, gráficos dummy de `AdminHomeComponent`, corregir `removeRefreshToken()` en `TokenService`, validar JWT en guards y evitar fugas de suscripciones RxJS.
 
 ## Deseable
-- [ ] **M-09:** Añadir suite mínima de tests de integración/unitarios en backend y frontend.
+- [x] **M-09:** Añadir suite mínima de tests de integración/unitarios en backend y frontend.
