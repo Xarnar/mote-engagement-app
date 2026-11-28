@@ -6,10 +6,11 @@ import { isDevMode, importProvidersFrom } from '@angular/core';
 import { ServiceWorkerModule } from '@angular/service-worker';
 import { config } from 'src/config/socket.config';
 import { SocketIoModule } from 'ngx-socket-io';
-import { withInterceptorsFromDi, provideHttpClient } from '@angular/common/http';
+import { HTTP_INTERCEPTORS, withInterceptorsFromDi, provideHttpClient } from '@angular/common/http';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { AppRoutingModule } from './app/app-routing.module';
 import { BrowserModule, bootstrapApplication } from '@angular/platform-browser';
+import { TokenInterceptor } from './app/interceptors/token.interceptor';
 
 
 bootstrapApplication(AppComponent, {
@@ -21,6 +22,11 @@ bootstrapApplication(AppComponent, {
             registrationStrategy: 'registerWhenStable:30000',
         })),
         provideHttpClient(withInterceptorsFromDi()),
+        {
+            provide: HTTP_INTERCEPTORS,
+            useClass: TokenInterceptor,
+            multi: true,
+        },
         provideAnimations(),
 
     ]

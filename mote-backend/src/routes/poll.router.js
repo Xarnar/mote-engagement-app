@@ -3,21 +3,27 @@ const router = express.Router();
 const PollService = require('./../services/poll.service');
 const { createPollDto, updatePollDto, getPollByIdDto } = require('./../dtos/poll.dtos');
 const validatorHandler = require('../middlewares/validator.handler');
+const { verifyJWT, checkRole, ROLES } = require('../middlewares/auth.handler');
 const pollService = new PollService();
 
 // Ruta para obtener todas las encuestas
-router.get('/', async (_, res, next) => {
-  try {
-    const polls = await pollService.getAll();
-    res.status(200).json(polls);  // Código de estado 200 para "OK"
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/',
+  verifyJWT,
+  checkRole(ROLES.ADMIN, ROLES.USER),
+  async (_, res, next) => {
+    try {
+      const polls = await pollService.getAll();
+      res.status(200).json(polls);  // Código de estado 200 para "OK"
+    } catch (error) {
+      next(error);
+    }
+  });
 
 // Ruta para obtener una encuesta por ID
 router.get('/:id',
-  validatorHandler(getPollByIdDto),
+  verifyJWT,
+  checkRole(ROLES.ADMIN, ROLES.USER),
+  validatorHandler(getPollByIdDto, 'params'),
   async (req, res, next) => {
     try {
       const { id } = req.params;
@@ -30,6 +36,8 @@ router.get('/:id',
 
 // Ruta para crear una nueva encuesta
 router.post('/',
+  verifyJWT,
+  checkRole(ROLES.ADMIN),
   validatorHandler(createPollDto, 'body'),
   async (req, res, next) => {
     try {
@@ -43,6 +51,8 @@ router.post('/',
 
 // Ruta para actualizar una encuesta por ID
 router.put('/:id',
+  verifyJWT,
+  checkRole(ROLES.ADMIN),
   validatorHandler(getPollByIdDto, 'params'),
   validatorHandler(updatePollDto, 'body'),
   async (req, res, next) => {
@@ -58,7 +68,10 @@ router.put('/:id',
 
 // Ruta para actualizar parcialmente una encuesta por ID (PATCH)
 router.patch('/:id',
-  validatorHandler(getPollByIdDto),
+  verifyJWT,
+  checkRole(ROLES.ADMIN),
+  validatorHandler(getPollByIdDto, 'params'),
+  validatorHandler(updatePollDto, 'body'),
   async (req, res, next) => {
     try {
       const { id } = req.params;
@@ -72,7 +85,9 @@ router.patch('/:id',
 
 // Ruta para eliminar una encuesta por ID (DELETE)
 router.delete('/:id',
-  validatorHandler(getPollByIdDto),
+  verifyJWT,
+  checkRole(ROLES.ADMIN),
+  validatorHandler(getPollByIdDto, 'params'),
   async (req, res, next) => {
     try {
       const { id } = req.params;

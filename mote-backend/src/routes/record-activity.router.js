@@ -1,5 +1,6 @@
 const express = require('express');
 const validatorHandler = require('./../middlewares/validator.handler');
+const { verifyJWT, checkRole, ROLES } = require('./../middlewares/auth.handler');
 const RecordActivityService = require('./../services/record-activity.service');
 const {
   createRecordActivityDto,
@@ -10,17 +11,24 @@ const {
 const router = express.Router();
 const recordActivityService = new RecordActivityService();
 
-router.get('/', async (_, res, next) => {
-  try {
-    const recordActivities = await recordActivityService.getAll();
-    res.status(200).json(recordActivities);
-  } catch (error) {
-    next(error);
+router.get(
+  '/',
+  verifyJWT,
+  checkRole(ROLES.ADMIN),
+  async (_, res, next) => {
+    try {
+      const recordActivities = await recordActivityService.getAll();
+      res.status(200).json(recordActivities);
+    } catch (error) {
+      next(error);
+    }
   }
-});
+);
 
 router.get(
   '/:id',
+  verifyJWT,
+  checkRole(ROLES.ADMIN, ROLES.USER),
   validatorHandler(getRecordActivityByIdDto, 'params'),
   async (req, res, next) => {
     try {
@@ -36,6 +44,8 @@ router.get(
 //get activities by room id and activityType
 router.get(
   '/:roomId/:activityType',
+  verifyJWT,
+  checkRole(ROLES.ADMIN, ROLES.USER),
   async (req, res, next) => {
     try {
       const { roomId, activityType } = req.params;
@@ -49,6 +59,8 @@ router.get(
 
 router.post(
   '/',
+  verifyJWT,
+  checkRole(ROLES.ADMIN, ROLES.USER),
   validatorHandler(createRecordActivityDto, 'body'),
   async (req, res, next) => {
     try {
@@ -63,6 +75,8 @@ router.post(
 
 router.put(
   '/:id',
+  verifyJWT,
+  checkRole(ROLES.ADMIN),
   validatorHandler(getRecordActivityByIdDto, 'params'),
   validatorHandler(updateRecordActivityDto, 'body'),
   async (req, res, next) => {
@@ -79,6 +93,8 @@ router.put(
 
 router.patch(
   '/:id',
+  verifyJWT,
+  checkRole(ROLES.ADMIN),
   validatorHandler(getRecordActivityByIdDto, 'params'),
   validatorHandler(updateRecordActivityDto, 'body'),
   async (req, res, next) => {
@@ -93,7 +109,10 @@ router.patch(
   }
 );
 
-router.delete('/:id',
+router.delete(
+  '/:id',
+  verifyJWT,
+  checkRole(ROLES.ADMIN),
   validatorHandler(getRecordActivityByIdDto, 'params'),
   async (req, res, next) => {
     try {
@@ -103,7 +122,8 @@ router.delete('/:id',
     } catch (error) {
       next(error);
     }
-  });
+  }
+);
 
 
 module.exports = router;

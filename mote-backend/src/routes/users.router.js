@@ -1,10 +1,13 @@
 const express = require('express');
 const validatorHandler = require('./../middlewares/validator.handler');
+const { verifyJWT, checkRole, ROLES } = require('./../middlewares/auth.handler');
 const UserService = require('./../services/user.service');
 const { createUserDto, getUserByIdDto, updateUserDto } = require('./../dtos/user.dtos');
 
 const router = express.Router();
 const userService = new UserService();
+
+router.use(verifyJWT, checkRole(ROLES.ADMIN));
 
 router.get('/', async (_, res, next) => {
   try {
