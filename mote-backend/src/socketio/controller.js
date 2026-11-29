@@ -1,6 +1,6 @@
 const { joinRoom } = require('./room.event.controller');
 const { sendPoll, closePoll, savePollResponses } = require('./poll.event.controller');
-const { sendFlashQuestion } = require('./flashquestion.event.controller');
+const { sendFlashQuestion, closeFlashQuestion } = require('./flashquestion.event.controller');
 const { saveActivity } = require('./record-activity.event.controller');
 
 const socketController = async (io) => {
@@ -9,9 +9,10 @@ const socketController = async (io) => {
       // Controlamos el acceso de los clientes a las salas
       joinRoom(io, client);
 
-      // Manejar eventos relacionados con las encuestas
+      // Manejar eventos relacionados con las encuestas y flashquestions
       sendPoll(io, client);
       sendFlashQuestion(io, client);
+      closeFlashQuestion(io, client);
       savePollResponses(io, client);
       closePoll(io, client);
 

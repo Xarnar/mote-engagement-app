@@ -133,4 +133,24 @@ describe('RoomService', () => {
     timeOutSubject.next(900);
     expect(notificationsSpy.launchNotification).toHaveBeenCalledTimes(1);
   });
+
+  it('patches room via PATCH /room/:id sending { name } payload aligned with updateRoomDto', () => {
+    service.patchRoom('room-id-99', 'Sistemas Distribuidos').subscribe((room) => {
+      expect(room.name).toBe('Sistemas Distribuidos');
+    });
+
+    const req = httpMock.expectOne(`${environment.baseUrl}/room/room-id-99`);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ name: 'Sistemas Distribuidos' });
+
+    req.flush({
+      _id: 'room-id-99',
+      name: 'Sistemas Distribuidos',
+      users: [],
+      code: 'AL99',
+      status: true,
+      createdAt: new Date(),
+      __v: 0,
+    });
+  });
 });

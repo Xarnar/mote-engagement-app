@@ -5,6 +5,7 @@ const Question = require('../database/entities/question.entity');
 const typePoll = require('../../utils/enums/poll-type.enum');
 const { setCurrentPoll } = require('./registries/poll.event.registry');
 const { DashboardPollResponseService } = require('../services/dashboard-poll-response.service');
+const { requireAdminSocket } = require('./socket-auth.helper');
 
 const pollService = new PollService();
 const pollResponseService = new PollResponseService();
@@ -119,6 +120,11 @@ const mapLikertResponsesByQuestion = (responses, pollQuestions = [], extraQuesti
 const sendPoll = (io, client) => {
   client.on('sendPoll', async (data) => {
     try {
+      const adminAuth = await requireAdminSocket(client, data);
+      if (!adminAuth) {
+        return;
+      }
+
       const { idPoll, roomCode } = data || {};
       if (!idPoll || !roomCode) {
         client.emit('error', 'Missing idPoll or roomCode.');
@@ -146,6 +152,11 @@ const sendPoll = (io, client) => {
 const closePoll = (io, client) => {
   client.on('closePoll', async (data) => {
     try {
+      const adminAuth = await requireAdminSocket(client, data);
+      if (!adminAuth) {
+        return;
+      }
+
       const { roomCode } = data || {};
       if (!roomCode) {
         client.emit('error', 'Missing roomCode.');

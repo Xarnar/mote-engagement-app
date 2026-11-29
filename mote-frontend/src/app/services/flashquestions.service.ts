@@ -41,6 +41,13 @@ export class FlashquestionsService {
       });
 
     this.socketService
+      .on<string>('closeFlashQuestion')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.clearQuestion();
+      });
+
+    this.socketService
       .on<Activity>('activityFlashquestionRealTime')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((flashanswer: Activity) => {
@@ -74,11 +81,21 @@ export class FlashquestionsService {
     if (!trimmed) {
       return;
     }
+    localStorage.setItem('ActiveFlashQuestion', trimmed);
     this.socketService.emit('sendFlashQuestion', {
       roomId: this.roomService.getRoomId(),
       roomCode: this.roomService.getRoomCode(),
       question: trimmed,
       userId: this.roomService.getUserId(),
+    });
+  }
+
+  closeQuestion() {
+    this.clearQuestion();
+    localStorage.removeItem('ActiveFlashQuestion');
+    this.socketService.emit('closeFlashQuestion', {
+      roomId: this.roomService.getRoomId(),
+      roomCode: this.roomService.getRoomCode(),
     });
   }
 

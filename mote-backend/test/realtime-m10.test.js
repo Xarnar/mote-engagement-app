@@ -155,7 +155,12 @@ test('M-10: saveActivityComment emits saved document with _id and markAsDone per
 
   const { io, client, roomEmissions } = createMockSocketAndIo();
   client.data.userId = 'fallback-student-77';
+  client.data.rol = 'USER_ROLE';
   saveActivity(io, client);
+
+  const { client: adminClient } = createMockSocketAndIo();
+  adminClient.data = { userId: 'admin-teacher-1', rol: 'ADMIN_ROLE' };
+  saveActivity(io, adminClient);
 
   await client.trigger('saveActivityComment', {
     roomId: 'room-xy12',
@@ -172,7 +177,7 @@ test('M-10: saveActivityComment emits saved document with _id and markAsDone per
   assert.equal(commentEmission.payload.userId, 'fallback-student-77');
   assert.equal(commentEmission.payload.text, 'Excelente explicación');
 
-  await client.trigger('markAsDone', {
+  await adminClient.trigger('markAsDone', {
     id: commentEmission.payload._id,
     done: true,
   });
@@ -205,6 +210,7 @@ test('M-10: sendPoll, closePoll, and sendFlashQuestion broadcast cleanly to room
   const { sendFlashQuestion } = require('../src/socketio/flashquestion.event.controller');
 
   const { io, client, roomEmissions } = createMockSocketAndIo();
+  client.data = { userId: 'admin-teacher-1', rol: 'ADMIN_ROLE' };
   sendPoll(io, client);
   closePoll(io, client);
   sendFlashQuestion(io, client);

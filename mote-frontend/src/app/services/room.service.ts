@@ -109,6 +109,7 @@ export class RoomService implements OnDestroy {
     localStorage.removeItem('roomCode');
     localStorage.removeItem('PollID');
     localStorage.removeItem('pollSaved');
+    localStorage.removeItem('ActiveFlashQuestion');
     this.socketService.emit<JoinRoom>('adminLeaveRoom', { roomCode, token, userId });
   }
 
@@ -180,7 +181,7 @@ export class RoomService implements OnDestroy {
   }
 
   patchRoom(id: string, newName: string): Observable<Room> {
-    return this.http.patch<Room>(`${this.apiUrl}/room/${id}`, { newName });
+    return this.http.patch<Room>(`${this.apiUrl}/room/${id}`, { name: newName });
   }
 
   checkRoomExists(roomCode: string, rol: string): Observable<RoomExists> {

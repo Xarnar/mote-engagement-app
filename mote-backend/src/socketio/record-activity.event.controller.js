@@ -4,9 +4,12 @@ const { DashboardEmotionsService } = require('../services/dashboard-emotions.ser
 const dashboardEmotionsService = new DashboardEmotionsService();
 const { DashboardActivityService } = require('../services/dashboard-activity.service');
 const dashboardActivityService = new DashboardActivityService();
-const RoomService  = require('../services/room.service');
+const RoomService = require('../services/room.service');
 const roomService = new RoomService();
-
+const {
+  requireAdminSocket,
+  requireAuthenticatedSocketUser,
+} = require('./socket-auth.helper');
 
 const toPlainActivity = (doc) =>
   doc && typeof doc.toObject === 'function' ? doc.toObject() : doc;
@@ -14,12 +17,16 @@ const toPlainActivity = (doc) =>
 const saveActivity = (io, client) => {
   client.on('saveActivity', async (data) => {
     try {
-      const { roomId, activityType, userId } = data || {};
-      const effectiveUserId = userId || (client.data && client.data.userId) || '';
+      const authenticatedUserId = await requireAuthenticatedSocketUser(client, data);
+      if (!authenticatedUserId) {
+        return;
+      }
+
+      const { roomId, activityType } = data || {};
       const newActivity = {
         activityType,
         roomId,
-        userId: effectiveUserId,
+        userId: authenticatedUserId,
       };
       const savedActivity = await recordActivityService.create(newActivity);
       const emittedActivity = toPlainActivity(savedActivity);
@@ -31,7 +38,7 @@ const saveActivity = (io, client) => {
 
         const dashboardActivity = await dashboardActivityService.updateDataDashboardActivity(
           roomId,
-          effectiveUserId,
+          authenticatedUserId,
           activityType
         );
         if (dashboardActivity) {
@@ -46,13 +53,17 @@ const saveActivity = (io, client) => {
 
   client.on('saveActivityComment', async (data) => {
     try {
-      const { roomId, activityType, text, userId, done } = data || {};
-      const effectiveUserId = userId || (client.data && client.data.userId) || '';
+      const authenticatedUserId = await requireAuthenticatedSocketUser(client, data);
+      if (!authenticatedUserId) {
+        return;
+      }
+
+      const { roomId, activityType, text, done } = data || {};
       const newActivity = {
         activityType,
         roomId,
         text,
-        userId: effectiveUserId,
+        userId: authenticatedUserId,
         done: Boolean(done),
       };
 
@@ -61,7 +72,7 @@ const saveActivity = (io, client) => {
       if (activityType === 'emotion') {
         const documentEmotions = await dashboardEmotionsService.updateEmotion(
           text,
-          effectiveUserId,
+          authenticatedUserId,
           roomId
         );
         if (documentEmotions && room) {
@@ -83,7 +94,7 @@ const saveActivity = (io, client) => {
         io.to(`${room.code}_AD`).emit('activityCommentRealTime', emittedActivity);
         const dashboardActivity = await dashboardActivityService.updateDataDashboardActivity(
           roomId,
-          effectiveUserId,
+          authenticatedUserId,
           activityType
         );
         if (dashboardActivity) {
@@ -97,6 +108,11 @@ const saveActivity = (io, client) => {
 
   client.on('markAsDone', async (data) => {
     try {
+      const adminAuth = await requireAdminSocket(client, data);
+      if (!adminAuth) {
+        return;
+      }
+
       const { id, done } = data || {};
       if (!id) {
         client.emit('error', 'Missing activity id to mark as done.');

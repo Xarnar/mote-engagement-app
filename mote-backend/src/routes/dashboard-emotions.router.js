@@ -1,8 +1,11 @@
 const express = require('express');
 const router = express.Router();
 
-const {DashboardEmotionsService} = require('../services/dashboard-emotions.service');
+const { DashboardEmotionsService } = require('../services/dashboard-emotions.service');
+const { verifyJWT } = require('../middlewares/auth.handler');
 const dashboardEmotionsService = new DashboardEmotionsService();
+
+router.use(verifyJWT);
 
 // Ruta para obtener todas las emociones de dashboard
 router.get('/', async (req, res, next) => {

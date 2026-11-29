@@ -3,7 +3,10 @@ const router = express.Router();
 
 // Import the DashboardPollResponseService
 const { DashboardPollResponseService } = require('../services/dashboard-poll-response.service');
+const { verifyJWT } = require('../middlewares/auth.handler');
 const dashboardPollResponseService = new DashboardPollResponseService();
+
+router.use(verifyJWT);
 
 // Route to get a poll response by roomId
 router.get('/:roomId', async (req, res, next) => {
@@ -15,6 +18,5 @@ router.get('/:roomId', async (req, res, next) => {
     next(error);
   }
 });
-
 
 module.exports = router;

@@ -37,8 +37,10 @@ import { FlashquestionsService } from '../../../../services/flashquestions.servi
 })
 export class FlashquestionsComponent {
   isQuestionsend = signal(false);
+  isQuestionClosed = signal(false);
+  hasActiveQuestion = signal(Boolean(localStorage.getItem('ActiveFlashQuestion')));
   flashquestionsService = inject(FlashquestionsService);
-  questionAdmin: string = '';
+  questionAdmin: string = localStorage.getItem('ActiveFlashQuestion') || '';
   answers = this.flashquestionsService.getAnswers();
 
   saveQuestion() {
@@ -46,9 +48,22 @@ export class FlashquestionsComponent {
       return;
     }
     this.flashquestionsService.sendQuestion(this.questionAdmin);
+    this.hasActiveQuestion.set(true);
+    this.isQuestionClosed.set(false);
     this.isQuestionsend.set(true);
     setTimeout(() => {
       this.isQuestionsend.set(false);
+    }, 3000);
+  }
+
+  closeQuestion() {
+    this.flashquestionsService.closeQuestion();
+    this.hasActiveQuestion.set(false);
+    this.questionAdmin = '';
+    this.isQuestionsend.set(false);
+    this.isQuestionClosed.set(true);
+    setTimeout(() => {
+      this.isQuestionClosed.set(false);
     }, 3000);
   }
 }

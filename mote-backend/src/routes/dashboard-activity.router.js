@@ -1,9 +1,12 @@
 //create a router for dashboard activity
 const express = require('express');
 const router = express.Router();
-const {DashboardActivityService} = require('../services/dashboard-activity.service');
+const { DashboardActivityService } = require('../services/dashboard-activity.service');
+const { verifyJWT, checkRole, ROLES } = require('../middlewares/auth.handler');
 
 const dashboardActivityService = new DashboardActivityService();
+
+router.use(verifyJWT);
 
 // Ruta para obtener todas las actividades de dashboard
 router.get('/', async (req, res, next) => {
@@ -14,8 +17,9 @@ router.get('/', async (req, res, next) => {
     next(error);
   }
 });
+
 //router for clean intervals
-router.get('/clearIntervals', async (req, res, next) => {
+router.get('/clearIntervals', checkRole(ROLES.ADMIN), async (req, res, next) => {
   try {
     const { roomId } = req.query;
     if (roomId) {
@@ -28,6 +32,7 @@ router.get('/clearIntervals', async (req, res, next) => {
     next(error);
   }
 });
+
 // Ruta para obtener una actividad de dashboard por roomId
 router.get('/:roomId', async (req, res, next) => {
   const { roomId } = req.params;
@@ -38,6 +43,5 @@ router.get('/:roomId', async (req, res, next) => {
     next(error);
   }
 });
-
 
 module.exports = router;

@@ -1,8 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const {PollResponseService} = require('../services/poll-response.service');
+const { PollResponseService } = require('../services/poll-response.service');
+const { verifyJWT } = require('../middlewares/auth.handler');
 
 const pollResponseService = new PollResponseService();
+
+router.use(verifyJWT);
 
 // Ruta para guardar una respuesta de encuesta
 router.post('/', async (req, res, next) => {
@@ -14,17 +17,8 @@ router.post('/', async (req, res, next) => {
     next(error);
   }
 });
-// Ruta para obtener una respuesta de encuesta por ID
-router.get('/:id', async (req, res, next) => {
-  try {
-    const { id } = req.params;
-    const pollResponse = await pollResponseService.getById(id);
-    res.json(pollResponse);
-  } catch (error) {
-    next(error);
-  }
-});
-// Ruta para obtener todas las respuestas de encuesta relacionadas con una encuesta específica
+
+// Ruta para obtener todas las respuestas de encuesta
 router.get('/', async (req, res, next) => {
   try {
     const responses = await pollResponseService.getAll();
@@ -33,6 +27,7 @@ router.get('/', async (req, res, next) => {
     next(error);
   }
 });
+
 // Ruta para obtener todas las respuestas de encuesta relacionadas con una encuesta específica
 router.get('/poll/:pollId', async (req, res, next) => {
   try {
@@ -43,6 +38,18 @@ router.get('/poll/:pollId', async (req, res, next) => {
     next(error);
   }
 });
+
+// Ruta para obtener una respuesta de encuesta por ID
+router.get('/:id', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const pollResponse = await pollResponseService.getById(id);
+    res.json(pollResponse);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Ruta para actualizar una respuesta de encuesta por ID
 router.put('/:id', async (req, res, next) => {
   try {
@@ -65,8 +72,5 @@ router.delete('/:id', async (req, res, next) => {
     next(error);
   }
 });
-// Otras rutas según tus necesidades
-
-// ...
 
 module.exports = router;

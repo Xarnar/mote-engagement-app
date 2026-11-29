@@ -3,6 +3,7 @@ const { checkJWT } = require('./../helpers/generate-jwt.helper');
 const RoomService = require('../services/room.service');
 const { InactiveTimeService } = require('../services/inactive-time.service');
 const { ROLES } = require('../middlewares/auth.handler');
+const { resolveSocketAuth } = require('./socket-auth.helper');
 
 const inactiveTimeService = new InactiveTimeService();
 const roomService = new RoomService();
@@ -10,7 +11,7 @@ const roomService = new RoomService();
 const joinRoom = (io, client) => {
   client.on('joinRoom', async (data) => {
     try {
-      const { roomCode, token, userId } = data || {};
+      const { roomCode, token } = data || {};
 
       const user = await checkJWT(token);
       if (!user) {
@@ -26,7 +27,7 @@ const joinRoom = (io, client) => {
       }
 
       const isAdmin = user.rol === ROLES.ADMIN;
-      const effectiveUserId = String(user._id || userId || '');
+      const effectiveUserId = String(user._id);
 
       client.data = {
         ...(client.data || {}),
@@ -63,11 +64,11 @@ const joinRoom = (io, client) => {
 
   client.on('leaveRoom', async (data) => {
     try {
-      const { roomCode, token, userId } = data || {};
+      const { roomCode, token } = data || {};
       const user = token ? await checkJWT(token) : null;
       const effectiveUserId = user
         ? String(user._id)
-        : userId || (client.data && client.data.userId) || '';
+        : (client.data && client.data.userId) || '';
 
       if (roomCode) {
         client.leave(roomCode);
@@ -87,6 +88,22 @@ const joinRoom = (io, client) => {
   client.on('adminLeaveRoom', async (data) => {
     try {
       const { roomCode } = data || {};
+      const auth = await resolveSocketAuth(client, data);
+      if (roomCode && auth && auth.rol === ROLES.ADMIN) {
+        try {
+          const room = await roomService.exists(roomCode);
+          if (room) {
+            await roomService.patch(room._id, {
+              currentFlashQuestion: '',
+              currentPoll: null,
+            });
+          }
+          io.to(roomCode).emit('closeFlashQuestion', 'Flashquestion closed.');
+          io.to(roomCode).emit('closePoll', 'Poll closed.');
+        } catch (cleanupError) {
+          console.error('Error cleaning room state on adminLeaveRoom:', cleanupError.message);
+        }
+      }
       if (roomCode) {
         client.leave(`${roomCode}_AD`);
       }
