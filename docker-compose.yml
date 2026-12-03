@@ -11,6 +11,12 @@ services:
       - ./mote-backend/scripts/init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
     ports:
       - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - mote-network
 
@@ -28,14 +34,15 @@ services:
       - MONGO_HOST=mongodb
       - MONGO_PORT=27017
       - MONGO_DB=engagement
-      - SECRETRPRIVATEKEY=${SECRETRPRIVATEKEY:-secret_jwt_key_default}
+      - SECRETRPRIVATEKEY=${SECRETRPRIVATEKEY:-change_me_jwt_secret}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_SECRET_ID=${GOOGLE_SECRET_ID:-}
       - MYDOMAINAPP=${MYDOMAINAPP:-http://localhost}
     ports:
       - "3000:3000"
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_healthy
     networks:
       - mote-network
 
@@ -43,7 +50,7 @@ services:
     container_name: mote-frontend
     build:
       context: ./mote-frontend
-      dockerfile: dockerfile
+      dockerfile: Dockerfile
     restart: unless-stopped
     ports:
       - "80:80"

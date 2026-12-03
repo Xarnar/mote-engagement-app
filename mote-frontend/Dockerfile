@@ -1,5 +1,5 @@
 # Use a Node.js image to build the Angular project
-FROM node:alpine AS build
+FROM node:22-alpine AS build
 
 # Set the working directory in the container
 WORKDIR /usr/src/app

@@ -1,17 +1,29 @@
 const config = require('../config/config');
-const whitelist = [
-  `${config.myDomainApp}:4200`,
-  'http://localhost'
-];
-//console.log("Whitelist: ", whitelist);
+
+const normalizeOrigin = (value) => value.trim().replace(/\/+$/, '');
+
+const configuredOrigins = (config.myDomainApp || '')
+  .split(',')
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+const whitelist = Array.from(
+  new Set([
+    ...configuredOrigins,
+    'http://localhost',
+    'http://localhost:4200',
+    'https://mote.ucuenca.edu.ec',
+  ])
+);
+
 const options = {
   origin: (origin, callback) => {
-    //console.log("Origin: ", origin);
-    if (whitelist.includes(origin) || !origin) {
-      callback(null, true);//error, permiso : no hay ningun error por eso null, por lo tanto permitir
+    if (!origin || whitelist.includes(origin)) {
+      callback(null, true);
     } else {
-      callback(new Error(`Origin: ${origin}\nWhitelist: ${whitelist}`))
+      callback(new Error(`Origin: ${origin}\nWhitelist: ${whitelist}`));
     }
-  }
-}
+  },
+};
+
 module.exports = options;
