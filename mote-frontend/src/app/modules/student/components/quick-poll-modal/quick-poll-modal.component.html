@@ -1,0 +1,162 @@
+<p-dialog
+  [visible]="isVisible()"
+  (visibleChange)="handleVisibleChange($event)"
+  [modal]="true"
+  [closable]="submitted()"
+  [closeOnEscape]="submitted()"
+  [dismissableMask]="false"
+  [draggable]="false"
+  [resizable]="false"
+  [blockScroll]="true"
+  styleClass="quick-poll-dialog"
+  [style]="{ width: 'min(440px, 94vw)' }"
+>
+  <ng-template pTemplate="header">
+    <div class="flex flex-column gap-1" *ngIf="poll() as activePoll">
+      <div class="flex align-items-center gap-2">
+        <i class="pi pi-bolt text-orange-500"></i>
+        <span class="font-bold text-900 text-lg">Consulta rápida</span>
+        <p-tag
+          [value]="'Seg. ' + (activePoll.segmentIndex + 1)"
+          severity="info"
+          styleClass="text-xs"
+        ></p-tag>
+      </div>
+      <span class="text-sm text-600 font-normal" *ngIf="activePoll.segmentTitle">
+        {{ activePoll.segmentTitle }}
+      </span>
+    </div>
+  </ng-template>
+
+  <ng-container *ngIf="!submitted(); else confirmationView">
+    <div class="flex flex-column gap-3">
+      <!-- Pregunta 1: Comprensión -->
+      <div class="poll-question">
+        <p class="poll-question__label">1. Comprensión del segmento</p>
+        <div class="poll-options">
+          <button
+            type="button"
+            class="poll-option-btn poll-option-btn--positive"
+            [class.is-selected]="comprehension() === 0"
+            [attr.aria-pressed]="comprehension() === 0"
+            (click)="selectComprehension(0)"
+          >
+            <i class="pi pi-check-circle text-xl"></i>
+            <span>Lo entendí</span>
+          </button>
+          <button
+            type="button"
+            class="poll-option-btn poll-option-btn--alert"
+            [class.is-selected]="comprehension() === 1"
+            [attr.aria-pressed]="comprehension() === 1"
+            (click)="selectComprehension(1)"
+          >
+            <i class="pi pi-question-circle text-xl"></i>
+            <span>Tengo dudas / No lo entendí</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Pregunta 2: Estado afectivo -->
+      <div class="poll-question">
+        <p class="poll-question__label">2. Estado afectivo actual</p>
+        <div class="poll-options">
+          <button
+            type="button"
+            class="poll-option-btn poll-option-btn--positive"
+            [class.is-selected]="affective() === 0"
+            [attr.aria-pressed]="affective() === 0"
+            (click)="selectAffective(0)"
+          >
+            <i class="pi pi-thumbs-up text-xl"></i>
+            <span>Positivo / Neutral</span>
+          </button>
+          <button
+            type="button"
+            class="poll-option-btn poll-option-btn--alert"
+            [class.is-selected]="affective() === 1"
+            [attr.aria-pressed]="affective() === 1"
+            (click)="selectAffective(1)"
+          >
+            <i class="pi pi-thumbs-down text-xl"></i>
+            <span>Negativo / Frustrado</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Selector rápido opcional si aún no eligió modalidad -->
+      <div *ngIf="!selectedModality()" class="modality-inline">
+        <span class="text-xs text-600">¿Desde dónde asistes? (opcional)</span>
+        <div class="flex gap-2 mt-1">
+          <button
+            type="button"
+            class="modality-chip"
+            (click)="selectModality('aula')"
+          >
+            <i class="pi pi-building mr-1"></i>En aula
+          </button>
+          <button
+            type="button"
+            class="modality-chip"
+            (click)="selectModality('distancia')"
+          >
+            <i class="pi pi-desktop mr-1"></i>A distancia
+          </button>
+        </div>
+      </div>
+
+      <p *ngIf="errorMessage()" class="text-xs text-red-600 m-0">
+        <i class="pi pi-exclamation-circle mr-1"></i>{{ errorMessage() }}
+      </p>
+
+      <button
+        type="button"
+        pButton
+        label="Enviar respuesta"
+        icon="pi pi-send"
+        class="w-full py-3 font-semibold"
+        [disabled]="!canSubmit()"
+        (click)="submit()"
+      ></button>
+      <p class="text-xs text-500 text-center m-0">
+        Tu respuesta es anónima y ayuda a ajustar la clase.
+      </p>
+    </div>
+  </ng-container>
+
+  <ng-template #confirmationView>
+    <div class="text-center py-3 flex flex-column align-items-center gap-3">
+      <div class="confirm-icon">
+        <i class="pi pi-check text-3xl"></i>
+      </div>
+      <div>
+        <h4 class="m-0 text-900 text-lg font-semibold">¡Respuesta recibida!</h4>
+        <p class="m-0 mt-1 text-sm text-600">
+          {{
+            serverConfirmed()
+              ? 'Tu respuesta fue registrada correctamente. Gracias por participar.'
+              : 'Tu respuesta fue enviada. Gracias por tu aporte.'
+          }}
+        </p>
+      </div>
+      <div class="flex flex-wrap justify-content-center gap-2 text-xs">
+        <p-tag
+          [value]="comprehension() === 0 ? 'Lo entendí' : 'Tengo dudas'"
+          [severity]="comprehension() === 0 ? 'success' : 'warning'"
+        ></p-tag>
+        <p-tag
+          [value]="affective() === 0 ? 'Positivo / Neutral' : 'Negativo / Frustrado'"
+          [severity]="affective() === 0 ? 'info' : 'danger'"
+        ></p-tag>
+      </div>
+      <button
+        type="button"
+        pButton
+        label="Cerrar"
+        icon="pi pi-times"
+        class="p-button-sm p-button-outlined mt-1"
+        (click)="closeModal()"
+      ></button>
+    </div>
+  </ng-template>
+</p-dialog>

@@ -22,6 +22,9 @@ export class AppMenuComponent implements OnInit {
                 label: 'Home', icon: 'pi pi-home', routerLink: ['/admin/panel']
             },
           {
+            label: 'Planificar Sesión', icon: 'pi pi-fw pi-calendar-plus', routerLink: ['/admin/panel/planning']
+          },
+          {
             label: 'Sala', icon: 'pi pi-fw pi-wallet', routerLink: ['/admin/panel/roomInfo']
           },
             {

@@ -7,6 +7,7 @@ import { ExcellentClassChartComponent } from "../../components/excellent-class-c
 import { SleepChartComponent } from "../../components/sleep-chart/sleep-chart.component";
 import { IdoNotGetItChartComponent } from "../../components/ido-not-get-it-chart/ido-not-get-it-chart.component";
 import { TakeAbreakChartComponent } from "../../components/take-abreak-chart/take-abreak-chart.component";
+import { SegmentControlBannerComponent } from "../../components/segment-control-banner/segment-control-banner.component";
 import {NgIf} from "@angular/common";
 
 @Component({
@@ -14,7 +15,7 @@ import {NgIf} from "@angular/common";
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
   standalone: true,
-  imports: [ChartModule, EmotionsChartComponent, ExcellentClassChartComponent, SleepChartComponent, IdoNotGetItChartComponent, TakeAbreakChartComponent, NgIf]
+  imports: [ChartModule, EmotionsChartComponent, ExcellentClassChartComponent, SleepChartComponent, IdoNotGetItChartComponent, TakeAbreakChartComponent, SegmentControlBannerComponent, NgIf]
 })
 export class DashboardComponent  {
   activeTab1: string = 'excellent';

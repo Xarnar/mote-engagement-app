@@ -1,0 +1,459 @@
+<div class="planning-page">
+  <div class="flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+      <h2 class="m-0 text-900 font-semibold">Planificación de sesión</h2>
+      <p class="m-0 mt-1 text-600 text-sm">
+        Selecciona o crea un curso, nombra la clase y define los segmentos pedagógicos ordenados antes de iniciar.
+      </p>
+    </div>
+    <div class="flex align-items-center gap-2" *ngIf="activeRoomCode">
+      <p-tag
+        severity="info"
+        [value]="'Sala activa: ' + activeRoomCode"
+        icon="pi pi-circle-fill"
+      ></p-tag>
+      <a
+        pButton
+        pRipple
+        routerLink="/admin/panel/dashboard"
+        label="Ir al dashboard"
+        icon="pi pi-arrow-right"
+        class="p-button-sm p-button-outlined"
+      ></a>
+    </div>
+  </div>
+
+  <p-message
+    *ngIf="errorMessage()"
+    severity="error"
+    [text]="errorMessage()"
+    styleClass="w-full mb-3 justify-content-start"
+  ></p-message>
+
+  <p-message
+    *ngIf="successMessage()"
+    severity="success"
+    [text]="successMessage()"
+    styleClass="w-full mb-3 justify-content-start"
+  ></p-message>
+
+  <form [formGroup]="planForm" (ngSubmit)="saveSessionPlan('roomInfo')">
+    <!-- Curso y datos generales -->
+    <div class="surface-card p-4 shadow-2 border-round mb-4">
+      <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div class="flex align-items-center gap-2">
+          <i class="pi pi-book text-primary text-xl"></i>
+          <h3 class="m-0 text-900 text-lg font-semibold">1. Curso y sesión</h3>
+        </div>
+        <button
+          type="button"
+          pButton
+          pRipple
+          label="Nuevo curso"
+          icon="pi pi-plus"
+          class="p-button-sm p-button-outlined"
+          (click)="openNewCourseDialog()"
+        ></button>
+      </div>
+
+      <div class="grid formgrid p-fluid">
+        <div class="field col-12 md:col-6">
+          <label for="courseId" class="font-medium text-900 mb-2 block">
+            Curso <span class="text-red-500">*</span>
+          </label>
+          <p-dropdown
+            inputId="courseId"
+            formControlName="courseId"
+            [options]="courses()"
+            optionValue="_id"
+            optionLabel="name"
+            [loading]="loadingCourses()"
+            [filter]="courses().length > 5"
+            placeholder="Selecciona un curso existente"
+            emptyMessage="Aún no tienes cursos. Crea uno con el botón «Nuevo curso»."
+          >
+            <ng-template pTemplate="selectedItem" let-course>
+              <div class="flex align-items-center justify-content-between gap-2" *ngIf="course">
+                <span>{{ formatCourseOptionLabel(course) }}</span>
+                <p-tag
+                  [value]="formatModality(course.modality)"
+                  [severity]="course.modality === 'hybrid' ? 'warning' : 'info'"
+                  styleClass="text-xs"
+                ></p-tag>
+              </div>
+            </ng-template>
+            <ng-template let-course pTemplate="item">
+              <div class="flex align-items-center justify-content-between gap-2 w-full">
+                <span>{{ formatCourseOptionLabel(course) }}</span>
+                <p-tag
+                  [value]="formatModality(course.modality)"
+                  [severity]="course.modality === 'hybrid' ? 'warning' : 'info'"
+                  styleClass="text-xs"
+                ></p-tag>
+              </div>
+            </ng-template>
+          </p-dropdown>
+          <small
+            class="p-error block mt-1"
+            *ngIf="planForm.get('courseId')?.invalid && planForm.get('courseId')?.touched"
+          >
+            Debes seleccionar un curso o crear uno nuevo.
+          </small>
+        </div>
+
+        <div class="field col-12 md:col-6">
+          <label for="roomName" class="font-medium text-900 mb-2 block">
+            Nombre de la sesión <span class="text-red-500">*</span>
+          </label>
+          <input
+            id="roomName"
+            type="text"
+            pInputText
+            formControlName="roomName"
+            maxlength="100"
+            placeholder="Ej. Sesión 3 - Grafos y recorridos BFS/DFS"
+          />
+          <small
+            class="p-error block mt-1"
+            *ngIf="planForm.get('roomName')?.errors?.['required'] && planForm.get('roomName')?.touched"
+          >
+            Ingresa un nombre para la sesión.
+          </small>
+          <small
+            class="p-error block mt-1"
+            *ngIf="planForm.get('roomName')?.errors?.['maxlength']"
+          >
+            Máximo 100 caracteres.
+          </small>
+        </div>
+      </div>
+
+      <!-- Contexto histórico bayesiano del curso -->
+      <div
+        class="history-strip mt-2 p-3 border-round surface-50 border-1 surface-border"
+        *ngIf="selectedCourse() as course"
+      >
+        <div class="flex flex-wrap align-items-center justify-content-between gap-2">
+          <div class="flex flex-wrap align-items-center gap-2 text-sm text-700">
+            <i class="pi pi-history text-primary"></i>
+            <span class="font-semibold text-900">{{ formatCourseOptionLabel(course) }}</span>
+            <p-tag
+              [value]="'Modalidad: ' + formatModality(course.modality)"
+              [severity]="course.modality === 'hybrid' ? 'warning' : 'info'"
+              styleClass="text-xs"
+            ></p-tag>
+            <ng-container *ngIf="!loadingHistory() && courseHistory() as history">
+              <span *ngIf="history.closedSessionsCount === 0" class="text-600">
+                Primera sesión registrada (previa bayesiana uniforme Beta(1, 1)).
+              </span>
+              <span *ngIf="history.closedSessionsCount > 0" class="text-700">
+                <strong>{{ history.closedSessionsCount }}</strong> sesión(es) previa(s) ·
+                Incomprensión previa: <strong>{{ formatPercent(history.bayesianPrior.comprehension.meanRate) }}</strong> ·
+                Afecto neg. previo: <strong>{{ formatPercent(history.bayesianPrior.affective.meanRate) }}</strong>
+              </span>
+            </ng-container>
+            <span *ngIf="loadingHistory()" class="text-600">Cargando historial…</span>
+          </div>
+
+          <div
+            class="flex flex-wrap align-items-center gap-1"
+            *ngIf="!loadingHistory() && courseHistory()?.sessions?.length"
+          >
+            <span class="text-xs text-600 mr-1">Informes previos:</span>
+            <a
+              *ngFor="let prev of courseHistory()!.sessions.slice(-3)"
+              [routerLink]="['/admin/panel/sessionReport', prev.roomId]"
+              class="text-xs font-medium text-primary no-underline px-2 py-1 border-round surface-card border-1 surface-border"
+              [pTooltip]="'Ver informe de la sesión #' + prev.sessionNumber"
+            >
+              #{{ prev.sessionNumber }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lista ordenada de segmentos -->
+    <div class="surface-card p-4 shadow-2 border-round mb-4">
+      <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div class="flex align-items-center gap-2">
+          <i class="pi pi-list text-primary text-xl"></i>
+          <div>
+            <h3 class="m-0 text-900 text-lg font-semibold">2. Segmentos de la sesión</h3>
+            <span class="text-xs text-600">
+              Ordena los bloques pedagógicos; el orden define la secuencia durante la clase.
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          pButton
+          pRipple
+          label="Añadir segmento"
+          icon="pi pi-plus-circle"
+          class="p-button-sm p-button-secondary p-button-outlined"
+          (click)="addSegment()"
+        ></button>
+      </div>
+
+      <div formArrayName="segments" class="flex flex-column gap-3">
+        <div
+          *ngFor="let segment of segmentsArray.controls; let i = index; let first = first; let last = last"
+          [formGroupName]="i"
+          class="segment-card p-3 border-round border-1 surface-border surface-ground"
+        >
+          <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="flex align-items-center gap-2">
+              <span class="segment-order-badge">{{ i + 1 }}</span>
+              <span class="font-semibold text-900">Segmento {{ i + 1 }}</span>
+              <p-tag
+                *ngIf="segment.get('anticipatedDifficulty')?.value"
+                value="Dificultad anticipada"
+                severity="warning"
+                icon="pi pi-exclamation-triangle"
+                styleClass="text-xs"
+              ></p-tag>
+            </div>
+            <div class="flex align-items-center gap-1">
+              <button
+                type="button"
+                pButton
+                icon="pi pi-arrow-up"
+                class="p-button-rounded p-button-text p-button-sm"
+                [disabled]="first"
+                pTooltip="Subir segmento"
+                aria-label="Subir segmento"
+                (click)="moveSegmentUp(i)"
+              ></button>
+              <button
+                type="button"
+                pButton
+                icon="pi pi-arrow-down"
+                class="p-button-rounded p-button-text p-button-sm"
+                [disabled]="last"
+                pTooltip="Bajar segmento"
+                aria-label="Bajar segmento"
+                (click)="moveSegmentDown(i)"
+              ></button>
+              <button
+                type="button"
+                pButton
+                icon="pi pi-trash"
+                class="p-button-rounded p-button-text p-button-danger p-button-sm"
+                [disabled]="segmentsArray.length <= 1"
+                pTooltip="Eliminar segmento"
+                aria-label="Eliminar segmento"
+                (click)="removeSegment(i)"
+              ></button>
+            </div>
+          </div>
+
+          <div class="grid formgrid p-fluid">
+            <div class="field col-12 md:col-5 mb-2">
+              <label [for]="'seg-title-' + i" class="text-sm font-medium text-800 mb-1 block">
+                Título del segmento <span class="text-red-500">*</span>
+              </label>
+              <input
+                [id]="'seg-title-' + i"
+                type="text"
+                pInputText
+                formControlName="title"
+                maxlength="200"
+                placeholder="Ej. Demostración de algoritmo BFS"
+              />
+              <small
+                class="p-error block mt-1"
+                *ngIf="segment.get('title')?.invalid && segment.get('title')?.touched"
+              >
+                El título es obligatorio.
+              </small>
+            </div>
+
+            <div class="field col-12 sm:col-6 md:col-4 mb-2">
+              <label [for]="'seg-type-' + i" class="text-sm font-medium text-800 mb-1 block">
+                Tipo <span class="text-red-500">*</span>
+              </label>
+              <p-dropdown
+                [inputId]="'seg-type-' + i"
+                formControlName="type"
+                [options]="segmentTypeOptions"
+                optionLabel="label"
+                optionValue="value"
+              ></p-dropdown>
+            </div>
+
+            <div class="field col-12 sm:col-6 md:col-3 mb-2">
+              <label [for]="'seg-duration-' + i" class="text-sm font-medium text-800 mb-1 block">
+                Duración prevista <span class="text-red-500">*</span>
+              </label>
+              <p-inputNumber
+                [inputId]="'seg-duration-' + i"
+                formControlName="plannedDurationMin"
+                [min]="1"
+                [max]="300"
+                [showButtons]="true"
+                suffix=" min"
+              ></p-inputNumber>
+            </div>
+
+            <div class="field col-12 md:col-8 mb-0">
+              <label [for]="'seg-obj-' + i" class="text-sm font-medium text-800 mb-1 block">
+                Objetivo pedagógico (opcional)
+              </label>
+              <input
+                [id]="'seg-obj-' + i"
+                type="text"
+                pInputText
+                formControlName="objective"
+                maxlength="500"
+                placeholder="¿Qué debe comprender o lograr el estudiante en este bloque?"
+              />
+            </div>
+
+            <div class="field col-12 md:col-4 mb-0 flex align-items-end">
+              <div class="flex align-items-center gap-2 pb-2">
+                <p-checkbox
+                  [inputId]="'seg-diff-' + i"
+                  formControlName="anticipatedDifficulty"
+                  [binary]="true"
+                ></p-checkbox>
+                <label [for]="'seg-diff-' + i" class="text-sm font-medium text-800 cursor-pointer m-0">
+                  Dificultad anticipada
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p-divider></p-divider>
+
+      <!-- Resumen y acciones -->
+      <div class="flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="flex flex-wrap align-items-center gap-3 text-sm text-700">
+          <span>
+            <i class="pi pi-th-large mr-1 text-primary"></i>
+            <strong>{{ segmentsArray.length }}</strong> segmento(s)
+          </span>
+          <span>
+            <i class="pi pi-clock mr-1 text-primary"></i>
+            <strong>{{ totalPlannedMinutes }}</strong> min previstos
+          </span>
+          <span>
+            <i class="pi pi-exclamation-triangle mr-1 text-orange-500"></i>
+            <strong>{{ anticipatedDifficultyCount }}</strong> con dificultad anticipada
+          </span>
+        </div>
+
+        <div class="flex flex-wrap align-items-center gap-2">
+          <button
+            type="button"
+            pButton
+            pRipple
+            label="Guardar e ir al dashboard"
+            icon="pi pi-chart-pie"
+            class="p-button-outlined"
+            [disabled]="savingPlan()"
+            (click)="saveSessionPlan('dashboard')"
+          ></button>
+          <button
+            type="submit"
+            pButton
+            pRipple
+            label="Guardar y abrir sala"
+            icon="pi pi-check"
+            [loading]="savingPlan()"
+          ></button>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Diálogo para crear nuevo curso -->
+<p-dialog
+  header="Crear nuevo curso"
+  [visible]="showNewCourseDialog()"
+  (visibleChange)="showNewCourseDialog.set($event)"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(480px, 94vw)' }"
+>
+  <form [formGroup]="newCourseForm" (ngSubmit)="submitNewCourse()" class="p-fluid">
+    <p-message
+      *ngIf="newCourseError()"
+      severity="error"
+      [text]="newCourseError()"
+      styleClass="w-full mb-3 justify-content-start"
+    ></p-message>
+
+    <div class="field mb-3">
+      <label for="newCourseName" class="font-medium text-900 mb-2 block">
+        Nombre del curso <span class="text-red-500">*</span>
+      </label>
+      <input
+        id="newCourseName"
+        type="text"
+        pInputText
+        formControlName="name"
+        maxlength="150"
+        placeholder="Ej. Estructuras de Datos"
+      />
+      <small
+        class="p-error block mt-1"
+        *ngIf="newCourseForm.get('name')?.invalid && newCourseForm.get('name')?.touched"
+      >
+        Ingresa el nombre del curso.
+      </small>
+    </div>
+
+    <div class="field mb-3">
+      <label for="newCourseCode" class="font-medium text-900 mb-2 block">
+        Código (opcional)
+      </label>
+      <input
+        id="newCourseCode"
+        type="text"
+        pInputText
+        formControlName="code"
+        maxlength="50"
+        placeholder="Ej. SIS-302"
+      />
+    </div>
+
+    <div class="field mb-4">
+      <label class="font-medium text-900 mb-2 block">
+        Modalidad <span class="text-red-500">*</span>
+      </label>
+      <p-selectButton
+        formControlName="modality"
+        [options]="modalityOptions"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false"
+      ></p-selectButton>
+      <small class="text-600 block mt-1">
+        En cursos híbridos el informe incluirá el desglose anónimo Aula vs. Distancia (con n ≥ 5).
+      </small>
+    </div>
+
+    <div class="flex justify-content-end gap-2">
+      <button
+        type="button"
+        pButton
+        label="Cancelar"
+        class="p-button-text"
+        [disabled]="creatingCourse()"
+        (click)="closeNewCourseDialog()"
+      ></button>
+      <button
+        type="submit"
+        pButton
+        label="Crear curso"
+        icon="pi pi-check"
+        [loading]="creatingCourse()"
+      ></button>
+    </div>
+  </form>
+</p-dialog>

@@ -1,4 +1,5 @@
-import { Component, OnDestroy, OnInit, Renderer2, ViewChild } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, Renderer2, ViewChild, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, Subscription } from 'rxjs';
 import { TabCloseEvent } from './api/tabcloseevent';
@@ -9,17 +10,21 @@ import { LayoutService } from './service/app.layout.service';
 import { AppConfigComponent } from './config/app.config.component';
 import { AppFooterComponent } from './app.footer.component';
 import { AppBreadcrumbComponent } from './app.breadcrumb.component';
-import { NgClass } from '@angular/common';
+import { NgClass, NgIf } from '@angular/common';
 import { DataRealTimeService } from 'src/app/services/data-real-time.service';
 import { RoomService } from 'src/app/services/room.service';
+import { Mote2SessionService } from 'src/app/services/mote2-session.service';
+import { SegmentControlBannerComponent } from '../segment-control-banner/segment-control-banner.component';
 
 @Component({
     selector: 'app-layout',
     templateUrl: './app.layout.component.html',
     standalone: true,
-    imports: [NgClass, AppTopBarComponent, AppSidebarComponent, AppBreadcrumbComponent, RouterOutlet, AppFooterComponent, AppConfigComponent]
+    imports: [NgClass, NgIf, AppTopBarComponent, AppSidebarComponent, AppBreadcrumbComponent, SegmentControlBannerComponent, RouterOutlet, AppFooterComponent, AppConfigComponent]
 })
 export class AppLayoutComponent implements OnDestroy, OnInit {
+    private readonly destroyRef = inject(DestroyRef);
+    private readonly mote2SessionService = inject(Mote2SessionService);
     roomCode = this.roomService.getRoomCode();
 
     overlayMenuOpenSubscription: Subscription;
@@ -61,9 +66,13 @@ export class AppLayoutComponent implements OnDestroy, OnInit {
             }
         });
 
-        this.router.events.pipe(filter(event => event instanceof NavigationEnd))
+        this.router.events.pipe(
+            filter(event => event instanceof NavigationEnd),
+            takeUntilDestroyed(this.destroyRef)
+        )
             .subscribe(() => {
                 this.hideMenu();
+                this.syncActiveSessionPlan();
             });
 
         this.tabOpenSubscription = this.layoutService.tabOpen$.subscribe(tab => {
@@ -92,6 +101,24 @@ export class AppLayoutComponent implements OnDestroy, OnInit {
     ngOnInit(): void {
         if (this.roomCode) {
             this.roomService.joinRoom(this.roomCode);
+        }
+        this.syncActiveSessionPlan();
+    }
+
+    get shouldShowLayoutSegmentBanner(): boolean {
+        const url = this.router.url || '';
+        const isDashboard = url.includes('/admin/panel/dashboard');
+        const isReport = url.includes('/admin/panel/sessionReport');
+        return !isDashboard && !isReport && this.mote2SessionService.hasActivePlan();
+    }
+
+    private syncActiveSessionPlan(): void {
+        const roomId = this.roomService.getRoomId();
+        if (roomId) {
+            this.mote2SessionService
+                .ensureSessionPlanLoaded(roomId)
+                .pipe(takeUntilDestroyed(this.destroyRef))
+                .subscribe();
         }
     }
 

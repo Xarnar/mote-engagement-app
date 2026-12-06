@@ -1,4 +1,91 @@
 <student-header (openModalEvent)="openModal()" />
+
+<!-- Barra discreta MoTE-2: segmento activo + selector de modalidad -->
+<section
+  class="student-context-bar"
+  aria-label="Estado de la sesión y modalidad de asistencia"
+>
+  <div *ngIf="activePlan() as plan" class="student-segment-pill">
+    <ng-container *ngIf="currentSegment() as seg; else waitingSegment">
+      <span class="student-segment-pill__index">
+        Seg. {{ plan.currentSegmentIndex + 1 }}/{{ plan.segments.length }}
+      </span>
+      <span class="student-segment-pill__title">{{ seg.title }}</span>
+      <span class="student-segment-pill__type">{{ formatType(seg.type) }}</span>
+    </ng-container>
+    <ng-template #waitingSegment>
+      <i class="pi pi-clock text-xs"></i>
+      <span class="student-segment-pill__title">Esperando inicio de segmento…</span>
+    </ng-template>
+  </div>
+
+  <div class="student-modality-bar" *ngIf="showModalitySelector; else selectedModalityChip">
+    <span class="student-modality-bar__label">Modalidad:</span>
+    <div class="student-modality-bar__buttons" role="group" aria-label="Elegir modalidad">
+      <button
+        type="button"
+        class="student-modality-btn"
+        [class.is-active]="studentModality() === 'aula'"
+        (click)="chooseModality('aula')"
+      >
+        <i class="pi pi-building"></i>
+        <span>En aula</span>
+      </button>
+      <button
+        type="button"
+        class="student-modality-btn"
+        [class.is-active]="studentModality() === 'distancia'"
+        (click)="chooseModality('distancia')"
+      >
+        <i class="pi pi-desktop"></i>
+        <span>A distancia</span>
+      </button>
+    </div>
+  </div>
+
+  <ng-template #selectedModalityChip>
+    <div class="student-modality-chip">
+      <i
+        class="pi"
+        [class.pi-building]="studentModality() === 'aula'"
+        [class.pi-desktop]="studentModality() === 'distancia'"
+      ></i>
+      <span>{{ formatModalityLabel(studentModality()) }}</span>
+      <button
+        type="button"
+        class="student-modality-chip__edit"
+        (click)="toggleModalityEditor()"
+      >
+        Cambiar
+      </button>
+    </div>
+  </ng-template>
+</section>
+
+<!-- Notificación de cierre de clase -->
+<div
+  *ngIf="sessionEndedVisible()"
+  class="session-ended-overlay"
+  role="alertdialog"
+  aria-modal="true"
+  aria-labelledby="session-ended-title"
+>
+  <div class="session-ended-card">
+    <i class="pi pi-check-circle session-ended-card__icon"></i>
+    <h3 id="session-ended-title" class="m-0">La clase ha finalizado</h3>
+    <p class="m-0">
+      El docente cerró la sesión. Gracias por tu participación; serás redirigido al inicio.
+    </p>
+    <button
+      type="button"
+      class="session-ended-card__btn"
+      (click)="redirectAfterSessionEnd()"
+    >
+      Ir al inicio
+    </button>
+  </div>
+</div>
+
 <div
   *ngIf="shouldShowFlashBanner"
   class="flash-notification-banner"
@@ -24,8 +111,12 @@
     </button>
   </div>
 </div>
+
 <student-dropdown-options
   *ngIf="displayModal"
   (optionSelected)="onOptionSelected($event)"
 ></student-dropdown-options>
+
+<student-quick-poll-modal></student-quick-poll-modal>
+
 <router-outlet></router-outlet>

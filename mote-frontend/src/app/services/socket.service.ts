@@ -3,6 +3,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Socket } from 'ngx-socket-io';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
+import { JoinRoom } from '../interfaces/room.interface';
+import {
+  EndSessionPayload,
+  OpenQuickPollEvent,
+  QuickPollProgressEvent,
+  SegmentChangedEvent,
+  SegmentTransitionPayload,
+  SessionEndedEvent,
+  SubmitQuickPollPayload,
+  TriggerQuickPollPayload,
+} from '../interfaces/mote2.interface';
 
 @Injectable({
   providedIn: 'root',
@@ -33,6 +44,46 @@ export class SocketService {
 
   emit<T>(event: string, data: T, callback?: {}) {
     return this.socket.emit(event, data, callback);
+  }
+
+  joinRoom(payload: JoinRoom) {
+    return this.emit<JoinRoom>('joinRoom', payload);
+  }
+
+  startSegment(payload: SegmentTransitionPayload) {
+    return this.emit<SegmentTransitionPayload>('startSegment', payload);
+  }
+
+  nextSegment(payload: SegmentTransitionPayload) {
+    return this.emit<SegmentTransitionPayload>('nextSegment', payload);
+  }
+
+  triggerQuickPoll(payload: TriggerQuickPollPayload) {
+    return this.emit<TriggerQuickPollPayload>('triggerQuickPoll', payload);
+  }
+
+  submitQuickPoll(payload: SubmitQuickPollPayload) {
+    return this.emit<SubmitQuickPollPayload>('submitQuickPoll', payload);
+  }
+
+  endSession(payload: EndSessionPayload) {
+    return this.emit<EndSessionPayload>('endSession', payload);
+  }
+
+  onSegmentChanged(): Observable<SegmentChangedEvent> {
+    return this.on<SegmentChangedEvent>('segmentChanged');
+  }
+
+  onOpenQuickPoll(): Observable<OpenQuickPollEvent> {
+    return this.on<OpenQuickPollEvent>('openQuickPoll');
+  }
+
+  onQuickPollProgress(): Observable<QuickPollProgressEvent> {
+    return this.on<QuickPollProgressEvent>('quickPollProgress');
+  }
+
+  onSessionEnded(): Observable<SessionEndedEvent> {
+    return this.on<SessionEndedEvent>('sessionEnded');
   }
 
   onUnauthorized(): Observable<string> {

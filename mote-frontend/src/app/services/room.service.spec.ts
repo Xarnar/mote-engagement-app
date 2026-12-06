@@ -63,11 +63,13 @@ describe('RoomService', () => {
     service = TestBed.inject(RoomService);
     httpMock = TestBed.inject(HttpTestingController);
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
     httpMock.verify();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('creates room via POST /room and stores roomId + roomCode in localStorage', () => {
@@ -152,5 +154,30 @@ describe('RoomService', () => {
       createdAt: new Date(),
       __v: 0,
     });
+  });
+
+  it('includes optional modality in joinRoom and re-emits when student switches modality', () => {
+    tokenServiceSpy.getToken.and.returnValue('jwt-student');
+    service.setUserId('student-1');
+
+    service.joinRoom('AL99', undefined, 'aula');
+    service.joinRoom('AL99', undefined, 'aula'); // same room + modality -> deduplicated
+    expect(mockSocketService.emit).toHaveBeenCalledTimes(1);
+    expect(mockSocketService.emit).toHaveBeenCalledWith('joinRoom', {
+      roomCode: 'AL99',
+      token: 'jwt-student',
+      userId: 'student-1',
+      modality: 'aula',
+    });
+
+    service.joinRoom('AL99', undefined, 'distancia');
+    expect(mockSocketService.emit).toHaveBeenCalledTimes(2);
+    expect(mockSocketService.emit).toHaveBeenCalledWith('joinRoom', {
+      roomCode: 'AL99',
+      token: 'jwt-student',
+      userId: 'student-1',
+      modality: 'distancia',
+    });
+    expect(service.getStudentModality()).toBe('distancia');
   });
 });

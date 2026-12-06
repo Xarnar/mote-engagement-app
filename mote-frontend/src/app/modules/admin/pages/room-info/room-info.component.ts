@@ -1,9 +1,12 @@
-import { Component } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { InputTextModule } from 'primeng/inputtext';
 import { ButtonModule } from 'primeng/button';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { RoomService } from 'src/app/services/room.service';
 import { DataRealTimeService } from 'src/app/services/data-real-time.service';
+import { Mote2SessionService } from 'src/app/services/mote2-session.service';
 import { Room } from 'src/app/interfaces/room.interface';
 import { NgIf } from '@angular/common';
 import { Ripple } from "primeng/ripple";
@@ -14,11 +17,13 @@ import { environment } from "../../../../../environments/environment";
 @Component({
   selector: 'app-room-info',
   standalone: true,
-  imports: [ButtonModule, InputTextModule, NgIf, ReactiveFormsModule, Ripple, QrCodeModule],
+  imports: [ButtonModule, InputTextModule, NgIf, ReactiveFormsModule, Ripple, QrCodeModule, RouterLink],
   templateUrl: './room-info.component.html',
   styleUrl: './room-info.component.scss'
 })
 export class RoomInfoComponent {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly mote2SessionService = inject(Mote2SessionService);
   qrCodeUrl: string = '';
   isRoomCreated: boolean = false;
   myFormRoom: FormGroup = this.formBuilder.group({});
@@ -61,10 +66,11 @@ export class RoomInfoComponent {
   async createRoom() {
     if (this.myFormRoom.valid) {
       const newRoom = this.myFormRoom.get('roomName')?.value;
-      this.roomService.createRoom(newRoom).subscribe((response: Room) => {
+      this.roomService.createRoom(newRoom).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((response: Room) => {
         //console.log('Nueva sala creada con exito', response);
         this.newCode = response.code;
         this.newRoomId = response._id;
+        this.mote2SessionService.clearSessionState();
 
         this.qrCodeUrl = this.createUrlCode();
         this.roomService.setRoomId(this.newRoomId);
@@ -77,8 +83,9 @@ export class RoomInfoComponent {
   }
 
   exitRoom() {
-    this.dataRealTimeService.clearIntervals().subscribe();
+    this.dataRealTimeService.clearIntervals().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     this.isRoomCreated = false;
+    this.mote2SessionService.clearSessionState();
     this.roomService.leaveRoom(this.newCode);
     this.toggleDivs();
   }

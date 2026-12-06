@@ -1,0 +1,498 @@
+<div class="report-page">
+  <!-- Estado cargando -->
+  <div *ngIf="loading()" class="surface-card p-6 shadow-2 border-round text-center">
+    <p-progressSpinner strokeWidth="4"></p-progressSpinner>
+    <p class="mt-3 text-600 m-0">Cargando informe post-sesión MoTE-2…</p>
+  </div>
+
+  <!-- Estado error -->
+  <div *ngIf="!loading() && errorMessage()" class="surface-card p-5 shadow-2 border-round">
+    <p-message
+      severity="warn"
+      [text]="errorMessage()"
+      styleClass="w-full mb-3 justify-content-start"
+    ></p-message>
+    <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        pButton
+        label="Reintentar"
+        icon="pi pi-refresh"
+        class="p-button-sm"
+        (click)="reloadReport()"
+      ></button>
+      <a
+        pButton
+        routerLink="/admin/panel/planning"
+        label="Planificar nueva sesión"
+        icon="pi pi-calendar-plus"
+        class="p-button-sm p-button-outlined"
+      ></a>
+      <a
+        pButton
+        routerLink="/admin/panel"
+        label="Volver al panel"
+        icon="pi pi-home"
+        class="p-button-sm p-button-text"
+      ></a>
+    </div>
+  </div>
+
+  <!-- Contenido principal del informe -->
+  <ng-container *ngIf="!loading() && report() as rep">
+    <!-- Cabecera del informe -->
+    <header class="surface-card p-4 shadow-2 border-round mb-4 report-header print-avoid-break">
+      <div class="flex flex-wrap align-items-start justify-content-between gap-3">
+        <div>
+          <span class="report-kicker">MoTE-2 · Informe post-sesión</span>
+          <h2 class="m-0 mt-1 text-900 font-bold">
+            Sesión #{{ rep.sessionNumber }}
+          </h2>
+          <p class="m-0 mt-1 text-sm text-600">
+            Generado el {{ rep.generatedAt | date : 'dd/MM/yyyy HH:mm' }}
+            <span class="mx-2">·</span>
+            Sala <code>{{ rep.roomId }}</code>
+          </p>
+        </div>
+
+        <div class="flex flex-wrap align-items-center gap-2 no-print">
+          <button
+            type="button"
+            pButton
+            pRipple
+            label="Imprimir / Guardar PDF"
+            icon="pi pi-print"
+            class="p-button-sm"
+            (click)="printReport()"
+          ></button>
+          <a
+            pButton
+            pRipple
+            routerLink="/admin/panel/planning"
+            label="Nueva planificación"
+            icon="pi pi-calendar-plus"
+            class="p-button-sm p-button-outlined"
+          ></a>
+        </div>
+      </div>
+
+      <!-- KPIs globales -->
+      <div class="grid mt-3 pt-3 border-top-1 surface-border">
+        <div class="col-6 sm:col-3">
+          <div class="kpi-box">
+            <span class="kpi-box__label">Segmentos</span>
+            <strong class="kpi-box__value">{{ summaryStats().totalSegments }}</strong>
+            <span class="kpi-box__sub">
+              {{ summaryStats().okCount }} ok · {{ summaryStats().alertCount }} alerta · {{ summaryStats().insufficientCount }} insuf.
+            </span>
+          </div>
+        </div>
+        <div class="col-6 sm:col-3">
+          <div class="kpi-box">
+            <span class="kpi-box__label">Conectados</span>
+            <strong class="kpi-box__value">{{ summaryStats().maxConnected }}</strong>
+            <span class="kpi-box__sub">estudiantes en sala</span>
+          </div>
+        </div>
+        <div class="col-6 sm:col-3">
+          <div class="kpi-box">
+            <span class="kpi-box__label">Respuestas rápidas</span>
+            <strong class="kpi-box__value">{{ summaryStats().totalResponses }}</strong>
+            <span class="kpi-box__sub">acumuladas en la sesión</span>
+          </div>
+        </div>
+        <div class="col-6 sm:col-3">
+          <div class="kpi-box">
+            <span class="kpi-box__label">Duración total</span>
+            <strong class="kpi-box__value">
+              {{ summaryStats().totalActualMin !== null ? summaryStats().totalActualMin + ' min' : '—' }}
+            </strong>
+            <span class="kpi-box__sub">
+              previsto: {{ summaryStats().totalPlannedMin }} min
+            </span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Resumen ejecutivo narrativo -->
+    <section class="surface-card p-4 shadow-2 border-round mb-4 narrative-card print-avoid-break">
+      <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div class="flex align-items-center gap-2">
+          <i class="pi pi-align-left text-primary text-lg"></i>
+          <h3 class="m-0 text-900 text-lg font-semibold">Resumen ejecutivo</h3>
+        </div>
+        <p-tag
+          [value]="narrativeBadge().label"
+          [severity]="narrativeBadge().severity"
+          [icon]="narrativeBadge().icon"
+          [pTooltip]="narrativeBadge().tooltip"
+          styleClass="text-xs"
+          data-testid="narrative-source-tag"
+        ></p-tag>
+      </div>
+      <p class="m-0 text-800 line-height-3 narrative-text">
+        {{ rep.narrativeText || 'No se generó texto narrativo para esta sesión.' }}
+      </p>
+      <small *ngIf="hasAnyFallback()" class="block mt-2 text-600">
+        <i class="pi pi-info-circle mr-1"></i>
+        Al menos un segmento fue calculado con el respaldo local del backend (sin intervalos de credibilidad completos del servicio analítico).
+      </small>
+    </section>
+
+    <!-- Gráfico comparativo con barras/rangos de incertidumbre -->
+    <section
+      *ngIf="segments().length > 0"
+      class="surface-card p-4 shadow-2 border-round mb-4 print-avoid-break"
+    >
+      <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+          <h3 class="m-0 text-900 text-lg font-semibold">
+            Comparativa por segmento con incertidumbre (IC 95 %)
+          </h3>
+          <span class="text-xs text-600">
+            Barras: estimación bayesiana Beta-Binomial · Bigotes: intervalo de credibilidad 95 % · Rombos: proporción cruda observada (k/n).
+          </span>
+        </div>
+        <div class="flex gap-2 no-print">
+          <button
+            type="button"
+            pButton
+            label="Incomprensión"
+            class="p-button-sm"
+            [class.p-button-outlined]="chartDimension() !== 'comprehension'"
+            (click)="setChartDimension('comprehension')"
+          ></button>
+          <button
+            type="button"
+            pButton
+            label="Afecto negativo"
+            class="p-button-sm"
+            [class.p-button-outlined]="chartDimension() !== 'affective'"
+            (click)="setChartDimension('affective')"
+          ></button>
+        </div>
+      </div>
+
+      <div class="chart-wrapper">
+        <canvas #uncertaintyChartCanvas aria-label="Gráfico comparativo de incomprensión estimada con intervalos de incertidumbre del 95 por ciento"></canvas>
+      </div>
+
+      <div class="chart-legend mt-3">
+        <span><i class="legend-dot legend-dot--ok"></i>Sin alertas</span>
+        <span><i class="legend-dot legend-dot--alert"></i>Atención sugerida</span>
+        <span><i class="legend-dot legend-dot--insuf"></i>Datos insuficientes</span>
+        <span><i class="legend-whisker"></i>IC 95 % bayesiano</span>
+        <span><i class="legend-diamond"></i>Observado crudo (k/n)</span>
+        <span><i class="legend-threshold"></i>Umbral 25 %</span>
+      </div>
+    </section>
+
+    <!-- Tabla resumen por segmento -->
+    <section
+      *ngIf="segments().length > 0"
+      class="surface-card p-4 shadow-2 border-round mb-4 print-avoid-break"
+    >
+      <h3 class="m-0 mb-3 text-900 text-lg font-semibold">Resumen tabular por segmento</h3>
+      <p-table
+        [value]="segments()"
+        styleClass="p-datatable-sm p-datatable-striped"
+        responsiveLayout="scroll"
+      >
+        <ng-template pTemplate="header">
+          <tr>
+            <th>#</th>
+            <th>Segmento</th>
+            <th>Estado</th>
+            <th>Tiempo (prev. / real)</th>
+            <th>Participación</th>
+            <th>Incomprensión (IC 95 % · crudo)</th>
+            <th>Afecto neg. (IC 95 % · crudo)</th>
+            <th>Dificultad (ant. / obs.)</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-seg>
+          <tr>
+            <td class="font-semibold">{{ seg.displayOrder }}</td>
+            <td>
+              <div class="font-semibold text-900">{{ seg.title }}</div>
+              <small class="text-600">{{ seg.typeLabel }}</small>
+            </td>
+            <td>
+              <p-tag
+                [value]="seg.classificationLabel"
+                [severity]="seg.classificationSeverity"
+                styleClass="text-xs white-space-nowrap"
+              ></p-tag>
+            </td>
+            <td class="text-sm white-space-nowrap">
+              {{ formatDuration(seg.plannedDurationMin) }} / {{ formatDuration(seg.actualDurationMin) }}
+              <small
+                *ngIf="seg.durationDeltaMin !== null"
+                class="block"
+                [class.text-red-600]="seg.durationDeltaMin > 0"
+                [class.text-green-700]="seg.durationDeltaMin <= 0"
+              >
+                ({{ formatDelta(seg.durationDeltaMin) }})
+              </small>
+            </td>
+            <td class="text-sm white-space-nowrap">
+              <strong>{{ seg.respondedCount }}</strong> / {{ seg.connectedCount }}
+              <small *ngIf="seg.responseRatePct !== null" class="block text-600">
+                {{ seg.responseRatePct.toFixed(1) }}%
+              </small>
+            </td>
+            <td class="text-sm">
+              <strong>{{ seg.comprehension.posteriorMeanPct.toFixed(1) }}%</strong>
+              <small
+                *ngIf="seg.comprehension.ciLowerPct !== null && seg.comprehension.ciUpperPct !== null"
+                class="block text-600"
+              >
+                IC 95%: [{{ seg.comprehension.ciLowerPct.toFixed(1) }}%–{{ seg.comprehension.ciUpperPct.toFixed(1) }}%]
+              </small>
+              <small class="block text-500">
+                Crudo: {{ seg.comprehension.rawCount }}/{{ seg.comprehension.rawTotal }} ({{ seg.comprehension.rawPct.toFixed(1) }}%)
+              </small>
+            </td>
+            <td class="text-sm">
+              <strong>{{ seg.affective.posteriorMeanPct.toFixed(1) }}%</strong>
+              <small
+                *ngIf="seg.affective.ciLowerPct !== null && seg.affective.ciUpperPct !== null"
+                class="block text-600"
+              >
+                IC 95%: [{{ seg.affective.ciLowerPct.toFixed(1) }}%–{{ seg.affective.ciUpperPct.toFixed(1) }}%]
+              </small>
+              <small class="block text-500">
+                Crudo: {{ seg.affective.rawCount }}/{{ seg.affective.rawTotal }} ({{ seg.affective.rawPct.toFixed(1) }}%)
+              </small>
+            </td>
+            <td class="text-sm">
+              <span>{{ seg.anticipatedDifficulty ? 'Sí' : 'No' }} / {{ seg.observedDifficultyLabel }}</span>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </section>
+
+    <!-- Tarjetas detalladas por segmento -->
+    <section class="flex flex-column gap-3 mb-4">
+      <h3 class="m-0 text-900 text-lg font-semibold">Detalle pedagógico por segmento</h3>
+
+      <article
+        *ngFor="let seg of segments()"
+        class="surface-card p-4 shadow-2 border-round segment-detail-card print-avoid-break"
+        [class.segment-detail-card--alert]="seg.classification === 'atencion_sugerida'"
+        [class.segment-detail-card--ok]="seg.classification === 'sin_alertas'"
+        [class.segment-detail-card--insuf]="seg.classification === 'datos_insuficientes'"
+      >
+        <div class="flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+          <div>
+            <div class="flex flex-wrap align-items-center gap-2 mb-1">
+              <span class="seg-badge">#{{ seg.displayOrder }}</span>
+              <span class="text-lg font-semibold text-900">{{ seg.title }}</span>
+              <p-tag [value]="seg.typeLabel" severity="info" styleClass="text-xs"></p-tag>
+            </div>
+            <p *ngIf="seg.objective" class="m-0 text-sm text-600">
+              Objetivo: {{ seg.objective }}
+            </p>
+          </div>
+          <p-tag
+            [value]="seg.classificationLabel"
+            [severity]="seg.classificationSeverity"
+          ></p-tag>
+        </div>
+
+        <!-- Métricas del segmento -->
+        <div class="grid text-sm mb-3">
+          <div class="col-12 md:col-4">
+            <div class="metric-tile">
+              <span class="metric-tile__label">Incomprensión (bayesiana)</span>
+              <div class="metric-tile__value">
+                {{ seg.comprehension.posteriorMeanPct.toFixed(1) }}%
+                <small
+                  *ngIf="seg.comprehension.ciLowerPct !== null && seg.comprehension.ciUpperPct !== null"
+                  class="text-600 font-normal"
+                >
+                  [{{ seg.comprehension.ciLowerPct.toFixed(1) }}% – {{ seg.comprehension.ciUpperPct.toFixed(1) }}%]
+                </small>
+              </div>
+              <span class="metric-tile__meta">
+                Conteo crudo: {{ seg.comprehension.rawCount }} / {{ seg.comprehension.rawTotal }} ({{ seg.comprehension.rawPct.toFixed(1) }}%)
+                <ng-container *ngIf="seg.comprehension.probAboveThresholdPct !== null">
+                  · P(p &gt; {{ seg.comprehension.thresholdPct }}%) = {{ seg.comprehension.probAboveThresholdPct.toFixed(1) }}%
+                </ng-container>
+              </span>
+            </div>
+          </div>
+
+          <div class="col-12 md:col-4">
+            <div class="metric-tile">
+              <span class="metric-tile__label">Afecto negativo (bayesiano)</span>
+              <div class="metric-tile__value">
+                {{ seg.affective.posteriorMeanPct.toFixed(1) }}%
+                <small
+                  *ngIf="seg.affective.ciLowerPct !== null && seg.affective.ciUpperPct !== null"
+                  class="text-600 font-normal"
+                >
+                  [{{ seg.affective.ciLowerPct.toFixed(1) }}% – {{ seg.affective.ciUpperPct.toFixed(1) }}%]
+                </small>
+              </div>
+              <span class="metric-tile__meta">
+                Conteo crudo: {{ seg.affective.rawCount }} / {{ seg.affective.rawTotal }} ({{ seg.affective.rawPct.toFixed(1) }}%)
+                <ng-container *ngIf="seg.affective.probAboveThresholdPct !== null">
+                  · P(p &gt; {{ seg.affective.thresholdPct }}%) = {{ seg.affective.probAboveThresholdPct.toFixed(1) }}%
+                </ng-container>
+              </span>
+            </div>
+          </div>
+
+          <div class="col-12 md:col-4">
+            <div class="metric-tile">
+              <span class="metric-tile__label">Tiempo, tasa y dificultad</span>
+              <div class="metric-tile__meta mt-1">
+                <strong>Tiempo:</strong>
+                {{ formatDuration(seg.plannedDurationMin) }} prev. vs. {{ formatDuration(seg.actualDurationMin) }} real
+                <span *ngIf="seg.durationDeltaMin !== null">({{ formatDelta(seg.durationDeltaMin) }})</span>
+              </div>
+              <div class="metric-tile__meta">
+                <strong>Tasa respuesta:</strong>
+                {{ seg.respondedCount }} / {{ seg.connectedCount }}
+                <span *ngIf="seg.responseRatePct !== null">({{ seg.responseRatePct.toFixed(1) }}%)</span>
+              </div>
+              <div class="metric-tile__meta flex flex-wrap align-items-center gap-1 mt-1">
+                <strong>Dificultad:</strong>
+                <span>Ant: {{ seg.anticipatedDifficulty ? 'Sí' : 'No' }} · Obs: {{ seg.observedDifficultyLabel }}</span>
+                <p-tag
+                  [value]="seg.difficultyMatchLabel"
+                  [severity]="seg.difficultyMatchSeverity"
+                  styleClass="text-xs"
+                ></p-tag>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desglose Aula vs. Distancia + Sugerencias -->
+        <div class="grid">
+          <div class="col-12 md:col-6" *ngIf="seg.hasAnyModalityActivity">
+            <div class="sub-box">
+              <h4 class="m-0 mb-2 text-sm font-semibold text-800">
+                <i class="pi pi-users mr-1 text-primary"></i>Desglose Aula vs. Distancia
+              </h4>
+              <div class="flex flex-column gap-2 text-sm">
+                <div
+                  *ngFor="let row of [seg.aula, seg.distancia]"
+                  class="modality-row"
+                >
+                  <span class="font-medium text-900">{{ row.label }} (n = {{ row.quickResponsesCount }})</span>
+                  <ng-container *ngIf="row.hiddenForAnonymity; else visibleModality">
+                    <span class="anonymity-badge" data-testid="hidden-anonymity-badge">
+                      <i class="pi pi-lock mr-1"></i>Oculto por anonimato (n &lt; 5)
+                    </span>
+                  </ng-container>
+                  <ng-template #visibleModality>
+                    <span class="text-700">
+                      Incomp.: <strong>{{ row.incomprehensionPct?.toFixed(1) }}%</strong> ({{ row.incomprehensionCount }}/{{ row.quickResponsesCount }}) ·
+                      Afecto neg.: <strong>{{ row.negativeAffectPct?.toFixed(1) }}%</strong> ({{ row.negativeAffectCount }}/{{ row.quickResponsesCount }})
+                    </span>
+                  </ng-template>
+                </div>
+
+                <div
+                  *ngIf="seg.noEspecificado.quickResponsesCount > 0"
+                  class="modality-row"
+                >
+                  <span class="font-medium text-700">No especificado (n = {{ seg.noEspecificado.quickResponsesCount }})</span>
+                  <span class="text-600">
+                    Incomp.: {{ seg.noEspecificado.incomprehensionPct?.toFixed(1) }}% ({{ seg.noEspecificado.incomprehensionCount }}/{{ seg.noEspecificado.quickResponsesCount }}) ·
+                    Afecto neg.: {{ seg.noEspecificado.negativeAffectPct?.toFixed(1) }}% ({{ seg.noEspecificado.negativeAffectCount }}/{{ seg.noEspecificado.quickResponsesCount }})
+                  </span>
+                </div>
+
+                <div *ngIf="seg.modalityGap as gap" class="text-xs text-700 pt-1 border-top-1 surface-border">
+                  <strong>Brecha (Distancia − Aula):</strong>
+                  Incomprensión {{ formatGapPp(gap.incomprehensionDeltaPct) }} ·
+                  Afecto negativo {{ formatGapPp(gap.negativeAffectDeltaPct) }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12" [class.md:col-6]="seg.hasAnyModalityActivity">
+            <div class="sub-box">
+              <h4 class="m-0 mb-2 text-sm font-semibold text-800">
+                <i class="pi pi-lightbulb mr-1 text-orange-500"></i>Sugerencias pedagógicas deterministas
+              </h4>
+              <ul *ngIf="seg.suggestions.length > 0; else noSuggestions" class="suggestions-list m-0 pl-3 text-sm text-800">
+                <li *ngFor="let sug of seg.suggestions" class="mb-1">
+                  <span class="font-semibold text-primary mr-1">[{{ getDimensionLabel(sug.dimension) }}]</span>
+                  <span>{{ sug.text }}</span>
+                </li>
+              </ul>
+              <ng-template #noSuggestions>
+                <p class="m-0 text-sm text-600">
+                  No se requieren ajustes específicos en este segmento.
+                </p>
+              </ng-template>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Control descriptivo para la tesis -->
+    <section class="surface-card p-4 shadow-2 border-round feedback-card print-avoid-break">
+      <div class="flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+          <span class="text-xs font-semibold uppercase text-primary">
+            Registro descriptivo docente
+          </span>
+          <h3 class="m-0 mt-1 text-900 text-base font-semibold">
+            ¿Realizarás ajustes en tu siguiente planificación a partir de este informe?
+          </h3>
+          <p class="m-0 mt-1 text-xs text-600" *ngIf="rep.teacherModifiedNextPlan !== null">
+            Estado registrado:
+            <strong>{{ rep.teacherModifiedNextPlan ? 'Sí, realizaré ajustes' : 'No realizaré ajustes' }}</strong>
+          </p>
+          <p class="m-0 mt-1 text-xs text-600" *ngIf="rep.teacherModifiedNextPlan === null">
+            Pendiente de registro. Selecciona una opción para documentar el uso del informe.
+          </p>
+        </div>
+
+        <div class="flex align-items-center gap-2 no-print">
+          <button
+            type="button"
+            pButton
+            pRipple
+            label="Sí"
+            icon="pi pi-check"
+            class="p-button-sm p-button-success"
+            [class.p-button-outlined]="rep.teacherModifiedNextPlan !== true"
+            [loading]="savingFeedback()"
+            [attr.aria-pressed]="rep.teacherModifiedNextPlan === true"
+            (click)="submitFeedback(true)"
+          ></button>
+          <button
+            type="button"
+            pButton
+            pRipple
+            label="No"
+            icon="pi pi-times"
+            class="p-button-sm p-button-secondary"
+            [class.p-button-outlined]="rep.teacherModifiedNextPlan !== false"
+            [loading]="savingFeedback()"
+            [attr.aria-pressed]="rep.teacherModifiedNextPlan === false"
+            (click)="submitFeedback(false)"
+          ></button>
+        </div>
+      </div>
+
+      <small *ngIf="feedbackMessage()" class="block mt-2 text-green-700 font-medium">
+        <i class="pi pi-check-circle mr-1"></i>{{ feedbackMessage() }}
+      </small>
+      <small *ngIf="feedbackError()" class="block mt-2 text-red-600 font-medium">
+        <i class="pi pi-exclamation-circle mr-1"></i>{{ feedbackError() }}
+      </small>
+    </section>
+  </ng-container>
+</div>

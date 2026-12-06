@@ -1,0 +1,30 @@
+.planning-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0.5rem 0 2rem;
+}
+
+.segment-card {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+  &:hover {
+    border-color: var(--primary-color, #4f46e5);
+  }
+}
+
+.segment-order-badge {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--main-primary_color, #173264);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.history-strip {
+  border-left: 3px solid var(--main-primary_color, #173264);
+}

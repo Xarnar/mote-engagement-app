@@ -4,7 +4,15 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, Subscription, tap } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { JoinRoom, Room, RoomExists } from '../interfaces/room.interface';
+import { StudentModality } from '../interfaces/mote2.interface';
 import { TokenService } from './token.service';
+
+const STUDENT_MODALITY_SESSION_KEY = 'mote2_student_modality';
+const VALID_STUDENT_MODALITIES: readonly StudentModality[] = [
+  'aula',
+  'distancia',
+  'no_especificado',
+];
 import { SocketService } from './socket.service';
 import { NotificationsService } from './notifications.service';
 
@@ -26,6 +34,8 @@ export class RoomService implements OnDestroy {
   roomId: string = '';
   userId: string = '';
   private joinedRoomCode: string = '';
+  private joinedModality: StudentModality | undefined = undefined;
+  private inMemoryModality: StudentModality | null = null;
 
   ngOnDestroy(): void {
     this.clearTimeOutSubscription();
@@ -48,7 +58,46 @@ export class RoomService implements OnDestroy {
     localStorage.setItem(storageKey, userId);
   }
 
-  joinRoom(roomCode: string, token?: string) {
+  setStudentModality(modality: StudentModality): void {
+    if (!VALID_STUDENT_MODALITIES.includes(modality)) {
+      return;
+    }
+    this.inMemoryModality = modality;
+    try {
+      sessionStorage.setItem(STUDENT_MODALITY_SESSION_KEY, modality);
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts; keep in-memory copy
+    }
+  }
+
+  getStudentModality(): StudentModality | null {
+    if (this.inMemoryModality) {
+      return this.inMemoryModality;
+    }
+    try {
+      const stored = sessionStorage.getItem(
+        STUDENT_MODALITY_SESSION_KEY
+      ) as StudentModality | null;
+      if (stored && VALID_STUDENT_MODALITIES.includes(stored)) {
+        this.inMemoryModality = stored;
+        return stored;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  clearStudentModality(): void {
+    this.inMemoryModality = null;
+    try {
+      sessionStorage.removeItem(STUDENT_MODALITY_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  joinRoom(roomCode: string, token?: string, modality?: StudentModality) {
     if (!roomCode) {
       return;
     }
@@ -57,14 +106,26 @@ export class RoomService implements OnDestroy {
       token = this.tokenService.getToken();
     }
 
+    if (modality && VALID_STUDENT_MODALITIES.includes(modality)) {
+      this.setStudentModality(modality);
+    }
+
+    const effectiveModality =
+      modality ?? this.getStudentModality() ?? undefined;
+
     const rawSocket = this.socketService.getSocket()?.ioSocket;
     const isConnected = Boolean(rawSocket && rawSocket.connected);
     if (rawSocket && !isConnected) {
       this.joinedRoomCode = '';
+      this.joinedModality = undefined;
       this.socketService.connect();
     }
 
-    if (isConnected && this.joinedRoomCode === roomCode) {
+    if (
+      isConnected &&
+      this.joinedRoomCode === roomCode &&
+      this.joinedModality === effectiveModality
+    ) {
       return;
     }
 
@@ -74,12 +135,17 @@ export class RoomService implements OnDestroy {
     }
 
     this.joinedRoomCode = roomCode;
-    this.socketService.emit<JoinRoom>('joinRoom', { roomCode, token, userId });
+    this.joinedModality = effectiveModality;
+    const joinPayload: JoinRoom = effectiveModality
+      ? { roomCode, token, userId, modality: effectiveModality }
+      : { roomCode, token, userId };
+    this.socketService.emit<JoinRoom>('joinRoom', joinPayload);
 
     if (rawSocket && !(rawSocket as any).__moteDisconnectBound) {
       (rawSocket as any).__moteDisconnectBound = true;
       rawSocket.on('disconnect', () => {
         this.joinedRoomCode = '';
+        this.joinedModality = undefined;
       });
     }
 
@@ -96,20 +162,36 @@ export class RoomService implements OnDestroy {
       });
   }
 
-  //logout
-  leaveRoom(roomCode: string, token?: string) {
-    if (!token) {
-      token = this.tokenService.getToken();
-    }
-    const userId = this.getUserId();
+  clearAdminRoomState(): void {
     this.clearTimeOutSubscription();
     this.joinedRoomCode = '';
+    this.joinedModality = undefined;
     this.roomId = '';
     localStorage.removeItem('roomId');
     localStorage.removeItem('roomCode');
     localStorage.removeItem('PollID');
     localStorage.removeItem('pollSaved');
     localStorage.removeItem('ActiveFlashQuestion');
+  }
+
+  clearStudentSession(): void {
+    this.clearTimeOutSubscription();
+    this.joinedRoomCode = '';
+    this.joinedModality = undefined;
+    this.roomId = '';
+    this.userId = '';
+    this.clearStudentModality();
+    this.tokenService.removeToken();
+    localStorage.clear();
+  }
+
+  //logout
+  leaveRoom(roomCode: string, token?: string) {
+    if (!token) {
+      token = this.tokenService.getToken();
+    }
+    const userId = this.getUserId();
+    this.clearAdminRoomState();
     this.socketService.emit<JoinRoom>('adminLeaveRoom', { roomCode, token, userId });
   }
 
@@ -120,9 +202,11 @@ export class RoomService implements OnDestroy {
     const userId = this.getUserId();
     this.clearTimeOutSubscription();
     this.joinedRoomCode = '';
+    this.joinedModality = undefined;
     this.socketService.emit<JoinRoom>('leaveRoom', { roomCode, token, userId });
     this.roomId = '';
     this.userId = '';
+    this.clearStudentModality();
     localStorage.clear();
   }
 

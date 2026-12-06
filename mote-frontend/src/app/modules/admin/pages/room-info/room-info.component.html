@@ -21,6 +21,10 @@
                 <button type="submit" pButton pRipple label="Crear sala" icon="pi pi-sign-in"
                     class="w-full btn-limited-width" [class.is-enabled]="isRoomNameValid">
                 </button>
+                <a routerLink="/admin/panel/planning"
+                    class="block mt-3 text-sm font-medium no-underline text-primary">
+                    <i class="pi pi-calendar-plus mr-1"></i>Planificar sesión con segmentos (MoTE-2)
+                </a>
             </div>
         </form>
     </div>
@@ -38,7 +42,9 @@
                     (click)="copyCodeToClipboard()">Copiar código</a>
                 <div *ngIf="isCodeCopied" class="text-green-500">¡Código copiado!</div>
             </div>
-            <div class="text-center">
+            <div class="text-center flex flex-column align-items-center gap-2">
+                <a pButton pRipple routerLink="/admin/panel/dashboard" label="Ir al dashboard"
+                    icon="pi pi-chart-pie" class="w-full btn-limited-width p-button-outlined"></a>
                 <button pButton pRipple label="Salir de la sala" icon="pi pi-sign-out" class="w-full btn-limited-width"
                     (click)="exitRoom()"></button>
             </div>

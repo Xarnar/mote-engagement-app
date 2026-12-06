@@ -1,0 +1,184 @@
+<section
+  *ngIf="plan() as activePlan"
+  class="segment-banner surface-card shadow-2 border-round no-print"
+  [class.segment-banner--compact]="compact"
+  [class.segment-banner--overtime]="timeStatus() === 'overtime'"
+  aria-label="Control de segmentos de la sesión"
+>
+  <div class="flex flex-wrap align-items-center justify-content-between gap-3">
+    <!-- Estado del segmento actual -->
+    <div class="flex flex-column gap-1 min-w-0 flex-1">
+      <div class="flex flex-wrap align-items-center gap-2">
+        <span class="banner-eyebrow">
+          <i class="pi pi-sitemap mr-1"></i>MoTE-2
+        </span>
+        <p-tag
+          *ngIf="roomCode"
+          [value]="'PIN: ' + roomCode"
+          severity="secondary"
+          styleClass="text-xs font-semibold"
+        ></p-tag>
+
+        <ng-container *ngIf="currentSegment() as seg; else beforeStartBadge">
+          <p-tag
+            [value]="'Seg. ' + (activePlan.currentSegmentIndex + 1) + ' / ' + activePlan.segments.length"
+            severity="info"
+            styleClass="text-xs"
+          ></p-tag>
+          <p-tag
+            [value]="formatType(seg.type)"
+            severity="contrast"
+            styleClass="text-xs"
+          ></p-tag>
+          <p-tag
+            *ngIf="seg.anticipatedDifficulty"
+            value="Dificultad anticipada"
+            severity="warning"
+            icon="pi pi-exclamation-triangle"
+            styleClass="text-xs"
+          ></p-tag>
+        </ng-container>
+
+        <ng-template #beforeStartBadge>
+          <p-tag
+            [value]="'Listo para iniciar · ' + activePlan.segments.length + ' segmento(s)'"
+            severity="warning"
+            styleClass="text-xs"
+          ></p-tag>
+        </ng-template>
+      </div>
+
+      <div class="flex flex-wrap align-items-center gap-3 mt-1">
+        <strong class="text-900 text-base segment-title">
+          {{
+            currentSegment()?.title ||
+              (activePlan.segments.length ? 'Siguiente: ' + activePlan.segments[0].title : '')
+          }}
+        </strong>
+
+        <div
+          *ngIf="currentSegment() as seg"
+          class="timer-chip"
+          [class.timer-chip--warning]="timeStatus() === 'warning'"
+          [class.timer-chip--overtime]="timeStatus() === 'overtime'"
+          [pTooltip]="'Tiempo transcurrido frente a la duración prevista'"
+        >
+          <i class="pi pi-clock mr-1"></i>
+          <span>{{ elapsedFormatted() }}</span>
+          <span class="opacity-70 mx-1">/</span>
+          <span>{{ seg.plannedDurationMin }} min</span>
+        </div>
+
+        <div
+          *ngIf="isQuickPollActive() || currentSegmentProgress()"
+          class="poll-counter-chip"
+          data-testid="quick-poll-counter"
+        >
+          <i class="pi pi-users mr-1"></i>
+          <span>
+            Respuestas:
+            <strong>{{ currentSegmentProgress()?.respondedCount ?? 0 }}</strong>
+            /
+            <strong>{{ currentSegmentProgress()?.connectedCount ?? 0 }}</strong>
+            conectados
+          </span>
+          <span *ngIf="responseRatePct() !== null" class="ml-1 font-semibold">
+            ({{ responseRatePct() }}%)
+          </span>
+        </div>
+
+        <span *ngIf="pollNotice()" class="text-xs text-green-700 font-medium">
+          <i class="pi pi-check-circle mr-1"></i>{{ pollNotice() }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Controles de ciclo de vida -->
+    <div class="flex flex-wrap align-items-center gap-2">
+      <button
+        *ngIf="isBeforeStart()"
+        type="button"
+        pButton
+        pRipple
+        label="Iniciar segmento"
+        icon="pi pi-play"
+        class="p-button-sm p-button-success"
+        [disabled]="isEndingSession()"
+        (click)="startFirstSegment()"
+      ></button>
+
+      <button
+        *ngIf="hasNextSegment()"
+        type="button"
+        pButton
+        pRipple
+        label="Siguiente segmento"
+        icon="pi pi-step-forward"
+        class="p-button-sm"
+        [disabled]="isEndingSession()"
+        (click)="advanceNextSegment()"
+      ></button>
+
+      <p-tag
+        *ngIf="isLastSegment()"
+        value="Último segmento"
+        severity="info"
+        icon="pi pi-flag"
+        styleClass="text-xs py-2 px-2"
+      ></p-tag>
+
+      <button
+        type="button"
+        pButton
+        pRipple
+        label="Lanzar consulta rápida"
+        icon="pi pi-bolt"
+        class="p-button-sm p-button-warning"
+        [disabled]="isBeforeStart() || isEndingSession()"
+        [pTooltip]="isBeforeStart() ? 'Inicia el primer segmento para lanzar una consulta rápida' : 'Abre la consulta de 2 preguntas en las pantallas de los estudiantes'"
+        (click)="launchQuickPoll()"
+      ></button>
+
+      <button
+        type="button"
+        pButton
+        pRipple
+        [label]="isEndingSession() ? 'Generando informe...' : 'Finalizar sesión y generar informe'"
+        icon="pi pi-stop-circle"
+        class="p-button-sm p-button-danger p-button-outlined"
+        [loading]="isEndingSession()"
+        (click)="confirmEndSession()"
+      ></button>
+    </div>
+  </div>
+
+  <!-- Barra de progreso de tiempo del segmento -->
+  <div *ngIf="currentSegment()" class="mt-2">
+    <p-progressBar
+      [value]="durationProgressPct()"
+      [showValue]="false"
+      styleClass="segment-progress-bar"
+    ></p-progressBar>
+  </div>
+
+  <!-- Tira de pasos (vista completa en Dashboard) -->
+  <div *ngIf="!compact && activePlan.segments.length > 1" class="segment-steps mt-2">
+    <span
+      *ngFor="let seg of activePlan.segments; let idx = index"
+      class="segment-step-pill"
+      [class.segment-step-pill--active]="idx === activePlan.currentSegmentIndex"
+      [class.segment-step-pill--done]="seg.status === 'completed' || idx < activePlan.currentSegmentIndex"
+      [pTooltip]="seg.title + ' (' + seg.plannedDurationMin + ' min)'"
+    >
+      <i *ngIf="seg.status === 'completed' || idx < activePlan.currentSegmentIndex" class="pi pi-check text-xs mr-1"></i>
+      {{ idx + 1 }}. {{ seg.title }}
+    </span>
+  </div>
+
+  <div *ngIf="errorNotice()" class="text-xs text-red-600 mt-2 flex align-items-center gap-1">
+    <i class="pi pi-exclamation-circle"></i>
+    <span>{{ errorNotice() }}</span>
+  </div>
+</section>
+
+<p-confirmDialog key="mote2EndSession" [style]="{ width: 'min(460px, 92vw)' }"></p-confirmDialog>

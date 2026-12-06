@@ -28,6 +28,7 @@ import { StudentProgressBarComponent } from './components/student-progress-bar/s
 import { MyCommentComponent } from './pages/my-comment/my-comment.component';
 
 import { StudentDropdownOptionsComponent } from './components/student-dropdown-options/student-dropdown-options.component';
+import { QuickPollModalComponent } from './components/quick-poll-modal/quick-poll-modal.component';
 import { MyBadgeComponent } from './pages/my-badge/my-badge.component';
 
 
@@ -56,5 +57,6 @@ import { MyBadgeComponent } from './pages/my-badge/my-badge.component';
         StudentProgressBarComponent,
         MyCommentComponent,
         StudentDropdownOptionsComponent,
+        QuickPollModalComponent,
         MyBadgeComponent], providers: [provideHttpClient(withInterceptorsFromDi())] })
 export class StudentModule {}

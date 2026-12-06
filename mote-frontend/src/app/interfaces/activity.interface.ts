@@ -1,8 +1,11 @@
+import { StudentModality } from './mote2.interface';
+
 export interface Activity {
   activityType: string;
   roomId: string;
   text?: string;
   userId: string;
+  modality?: StudentModality;
 }
 
 export interface DashboardActivity {

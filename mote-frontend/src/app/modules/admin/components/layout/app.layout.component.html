@@ -4,9 +4,13 @@
     <div class="layout-content-wrapper">
         <div class="layout-content">
             <div class="layout-content-inner">
-                <app-breadcrumb></app-breadcrumb>
+                <app-breadcrumb class="no-print"></app-breadcrumb>
+                <app-segment-control-banner
+                    *ngIf="shouldShowLayoutSegmentBanner"
+                    [compact]="true"
+                ></app-segment-control-banner>
                 <router-outlet></router-outlet>
-                <app-footer></app-footer>
+                <app-footer class="no-print"></app-footer>
             </div>
         </div>
     </div>
