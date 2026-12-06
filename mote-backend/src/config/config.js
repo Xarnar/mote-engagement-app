@@ -24,6 +24,7 @@ const config = {
   secretPrivateKey: process.env.SECRETRPRIVATEKEY,
   googleClienteId: process.env.GOOGLE_CLIENT_ID,
   googleSecretId: process.env.GOOGLE_SECRET_ID,
-  myDomainApp: process.env.MYDOMAINAPP
+  myDomainApp: process.env.MYDOMAINAPP,
+  analyticsUrl: process.env.ANALYTICS_URL || 'http://mote-analytics:8000',
 }
 module.exports = config;

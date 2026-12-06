@@ -9,12 +9,14 @@ const roomCode = Joi.string().trim().min(1).max(20);
 
 const createRoomDto = Joi.object({
   name: name.required(),
+  courseId: id.allow(null).optional(),
 });
 
 const updateRoomDto = Joi.object({
   name,
   status,
   endedAt,
+  courseId: id.allow(null).optional(),
 }).min(1);
 
 const getRoomByIdDto = Joi.object({

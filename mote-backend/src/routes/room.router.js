@@ -125,8 +125,10 @@ router.post(
   validatorHandler(createRoomDto, 'body'),
   async (req, res, next) => {
     try {
-      const { name } = req.body;
-      const newRoom = await roomService.create(name);
+      const { name, courseId } = req.body;
+      const newRoom = courseId
+        ? await roomService.create(name, courseId)
+        : await roomService.create(name);
       //initialize data for show in dashboard
       await dashboardEmotionsService.create({ roomId: newRoom._id });//init dashboard emotions data
       await dashboardActivityService.createAll(newRoom._id);//init dashboard activity data

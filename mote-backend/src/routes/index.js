@@ -11,6 +11,9 @@ const dashboardEmotionsRouter = require('./dashboard-emotions.router');
 const dashboardActivityRouter = require('./dashboard-activity.router');
 const dashboardPollResponse = require('./dashboard-poll-response.router');
 const pollResponseRouter = require('./poll-response.router');
+const coursesRouter = require('./courses.router');
+const sessionPlansRouter = require('./session-plans.router');
+const sessionReportsRouter = require('./session-reports.router');
 
 const endpoints = {
   baseApi: '/api/v1',
@@ -24,6 +27,9 @@ const endpoints = {
   dashboardActivity: '/dashboard-activities',
   dashboardPollResponse: '/dashboard-poll-responses',
   pollResponse: '/poll-responses',
+  courses: '/courses',
+  sessionPlans: '/session-plans',
+  sessionReports: '/session-reports',
 }
 function routerApi(app) {
   const router = express.Router();
@@ -38,6 +44,9 @@ function routerApi(app) {
   router.use(endpoints.dashboardActivity, dashboardActivityRouter);
   router.use(endpoints.dashboardPollResponse,dashboardPollResponse)
   router.use(endpoints.pollResponse, pollResponseRouter);
+  router.use(endpoints.courses, coursesRouter);
+  router.use(endpoints.sessionPlans, sessionPlansRouter);
+  router.use(endpoints.sessionReports, sessionReportsRouter);
 }
 
 module.exports = { routerApi, endpoints };

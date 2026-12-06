@@ -218,6 +218,35 @@ class InactiveTimeService {
     }
   }
 
+  async stopTimersByRoomId(roomId) {
+    if (!roomId) {
+      return 0;
+    }
+
+    const roomKey = String(roomId);
+    let stoppedCount = 0;
+
+    for (const [userKey, watcher] of Array.from(activeWatchers.entries())) {
+      if (watcher && watcher.roomId && String(watcher.roomId) === roomKey) {
+        activeWatchers.delete(userKey);
+        stoppedCount += 1;
+      }
+    }
+
+    if (activeWatchers.size === 0 && monitorInterval) {
+      clearInterval(monitorInterval);
+      monitorInterval = null;
+    }
+
+    try {
+      await InactiveTime.updateMany({ roomId }, { $set: { active: false } });
+    } catch (error) {
+      console.error(`Error marking timers inactive for room ${roomKey}:`, error.message);
+    }
+
+    return stoppedCount;
+  }
+
   stopAllTimers() {
     activeWatchers.clear();
     if (monitorInterval) {

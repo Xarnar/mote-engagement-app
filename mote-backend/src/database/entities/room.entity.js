@@ -35,6 +35,11 @@ const roomSchema = new mongoose.Schema({
     type: String,
     default: '',
   },
+  courseId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Course',
+    default: null,
+  },
 });
 
 const Room = mongoose.model('Room', roomSchema);

@@ -6,6 +6,9 @@ const { DashboardActivityService } = require('../services/dashboard-activity.ser
 const dashboardActivityService = new DashboardActivityService();
 const RoomService = require('../services/room.service');
 const roomService = new RoomService();
+const SessionPlanService = require('../services/session-plan.service');
+const sessionPlanService = new SessionPlanService();
+const { normalizeModality } = require('../services/segment-quick-response.service');
 const {
   requireAdminSocket,
   requireAuthenticatedSocketUser,
@@ -22,11 +25,18 @@ const saveActivity = (io, client) => {
         return;
       }
 
-      const { roomId, activityType } = data || {};
+      const { roomId, activityType, modality } = data || {};
+      const segmentIndex = await sessionPlanService.getActiveSegmentIndex(roomId);
+      const resolvedModality = normalizeModality(
+        modality || (client.data && client.data.modality)
+      );
+
       const newActivity = {
         activityType,
         roomId,
         userId: authenticatedUserId,
+        segmentIndex,
+        modality: resolvedModality,
       };
       const savedActivity = await recordActivityService.create(newActivity);
       const emittedActivity = toPlainActivity(savedActivity);
@@ -58,13 +68,20 @@ const saveActivity = (io, client) => {
         return;
       }
 
-      const { roomId, activityType, text, done } = data || {};
+      const { roomId, activityType, text, done, modality } = data || {};
+      const segmentIndex = await sessionPlanService.getActiveSegmentIndex(roomId);
+      const resolvedModality = normalizeModality(
+        modality || (client.data && client.data.modality)
+      );
+
       const newActivity = {
         activityType,
         roomId,
         text,
         userId: authenticatedUserId,
         done: Boolean(done),
+        segmentIndex,
+        modality: resolvedModality,
       };
 
       const room = await roomService.getById(roomId);

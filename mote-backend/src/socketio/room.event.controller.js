@@ -4,6 +4,7 @@ const RoomService = require('../services/room.service');
 const { InactiveTimeService } = require('../services/inactive-time.service');
 const { ROLES } = require('../middlewares/auth.handler');
 const { resolveSocketAuth } = require('./socket-auth.helper');
+const { normalizeModality } = require('../services/segment-quick-response.service');
 
 const inactiveTimeService = new InactiveTimeService();
 const roomService = new RoomService();
@@ -11,7 +12,7 @@ const roomService = new RoomService();
 const joinRoom = (io, client) => {
   client.on('joinRoom', async (data) => {
     try {
-      const { roomCode, token } = data || {};
+      const { roomCode, token, modality } = data || {};
 
       const user = await checkJWT(token);
       if (!user) {
@@ -34,6 +35,7 @@ const joinRoom = (io, client) => {
         userId: effectiveUserId,
         rol: user.rol,
         roomCode,
+        modality: normalizeModality(modality),
       };
 
       if (isAdmin) {

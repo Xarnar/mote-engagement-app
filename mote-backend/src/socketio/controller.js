@@ -2,6 +2,7 @@ const { joinRoom } = require('./room.event.controller');
 const { sendPoll, closePoll, savePollResponses } = require('./poll.event.controller');
 const { sendFlashQuestion, closeFlashQuestion } = require('./flashquestion.event.controller');
 const { saveActivity } = require('./record-activity.event.controller');
+const { registerSessionLifecycleEvents } = require('./session-lifecycle.event.controller');
 
 const socketController = async (io) => {
   io.on('connection', (client) => {
@@ -18,6 +19,9 @@ const socketController = async (io) => {
 
       // Manejo de actividades, guardado
       saveActivity(io, client);
+
+      // Ciclo de vida MoTE-2 (segmentos, quick polls y cierre formal de sesión)
+      registerSessionLifecycleEvents(io, client);
       //console.log("Id cliente: ",client.id);
       //console.log("Clientes conectados: ", io.engine.clientsCount);
 

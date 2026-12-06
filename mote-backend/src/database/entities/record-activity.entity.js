@@ -29,6 +29,15 @@ const recordActivitySchema = new mongoose.Schema({
   done: {
     type: Boolean
   },
+  segmentIndex: {
+    type: Number,
+    default: null,
+  },
+  modality: {
+    type: String,
+    enum: ['aula', 'distancia', 'no_especificado'],
+    default: 'no_especificado',
+  },
 });
 
 const RecordActivity = mongoose.model('RecordActivity', recordActivitySchema);

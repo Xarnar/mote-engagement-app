@@ -2,10 +2,14 @@ const Room = require('../database/entities/room.entity');
 const ShortUniqueId = require('short-unique-id');
 
 class RoomService {
-  async create(name) {
+  async create(name, courseId = null) {
     try {
       const code = this.generateUniqueCode(4);
-      const newRoom = new Room({ name: name, code, status: true });
+      const roomPayload = { name: name, code, status: true };
+      if (courseId) {
+        roomPayload.courseId = courseId;
+      }
+      const newRoom = new Room(roomPayload);
       return await newRoom.save();
     } catch (error) {
       throw new Error(`Error creating room: ${error.message}`);
