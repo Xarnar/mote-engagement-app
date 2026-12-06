@@ -336,10 +336,37 @@ export interface SessionReport {
   _id?: string;
   roomId: string;
   courseId: string | null;
+  courseName?: string | null;
+  courseCode?: string;
+  courseModality?: CourseModality | null;
   sessionNumber: number;
   generatedAt: string;
   segmentsAnalysis: SegmentAnalysisItem[];
   narrativeText: string;
+  narrativeSource: NarrativeSource;
+  passedVerification: boolean;
+  teacherModifiedNextPlan: boolean | null;
+}
+
+export interface SessionReportSummary {
+  reportId: string;
+  roomId: string;
+  courseId: string;
+  courseName: string;
+  courseCode: string;
+  courseModality: CourseModality | null;
+  sessionNumber: number;
+  generatedAt: string;
+  segmentCount: number;
+  totalQuickResponses: number;
+  incomprehensionCount: number;
+  incomprehensionRate: number | null;
+  negativeAffectCount: number;
+  negativeAffectRate: number | null;
+  alertSegmentsCount: number;
+  okSegmentsCount: number;
+  insufficientSegmentsCount: number;
+  overallStatus: SegmentClassification;
   narrativeSource: NarrativeSource;
   passedVerification: boolean;
   teacherModifiedNextPlan: boolean | null;

@@ -1,4 +1,4 @@
-import { CommonModule } from '@angular/common';
+import { CommonModule, DOCUMENT } from '@angular/common';
 import {
   AfterViewInit,
   Component,
@@ -96,6 +96,143 @@ export interface NormalizedSegmentReport {
   suggestions: SegmentSuggestion[];
   activitiesTotal: number;
   source: string;
+}
+
+export interface NarrativeSegmentBlock {
+  heading: string;
+  body: string;
+  raw: string;
+  statusHint: SegmentClassification | null;
+}
+
+export interface StructuredNarrative {
+  overviewParagraphs: string[];
+  segmentItems: NarrativeSegmentBlock[];
+  footnote: string | null;
+  isEmpty: boolean;
+}
+
+const STANDALONE_SECTION_HEADER_RE =
+  /^(?:panorama\s+general|resumen\s+(?:general|global|ejecutivo)|detalle\s+por\s+segmento|segmentos|nota\s+aclaratoria)\s*:?\s*$/i;
+const FOOTNOTE_RE = /^nota(?:\s+(?:aclaratoria|final))?\s*:/i;
+const BULLET_LINE_RE = /^[-•*]\s+(.+)$/;
+const SEGMENT_HEADING_RE = /^(Segmento\s+(\d+)\s*\([^)]+\))\s*[:.]\s*(.*)$/i;
+const GENERIC_HEADING_RE = /^([^:]{3,90}):\s+(.+)$/;
+
+function detectStatusHint(
+  content: string,
+  segmentNumber: number | null,
+  segments: NormalizedSegmentReport[]
+): SegmentClassification | null {
+  if (segmentNumber !== null && segmentNumber >= 1) {
+    const matched = segments.find((s) => s.displayOrder === segmentNumber);
+    if (matched) {
+      return matched.classification;
+    }
+  }
+  if (/atenci[oó]n\s+sugerida/i.test(content)) {
+    return 'atencion_sugerida';
+  }
+  if (/datos\s+insuficientes/i.test(content)) {
+    return 'datos_insuficientes';
+  }
+  if (/sin\s+alertas/i.test(content)) {
+    return 'sin_alertas';
+  }
+  return null;
+}
+
+export function parseExecutiveNarrative(
+  rawText: string | null | undefined,
+  segments: NormalizedSegmentReport[] = []
+): StructuredNarrative {
+  const normalized = (rawText || '').replace(/\r\n?/g, '\n').trim();
+  if (!normalized) {
+    return {
+      overviewParagraphs: [],
+      segmentItems: [],
+      footnote: null,
+      isEmpty: true,
+    };
+  }
+
+  const overviewParagraphs: string[] = [];
+  const segmentItems: NarrativeSegmentBlock[] = [];
+  const footnoteLines: string[] = [];
+
+  const lines = normalized
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  for (const line of lines) {
+    if (STANDALONE_SECTION_HEADER_RE.test(line)) {
+      continue;
+    }
+
+    if (FOOTNOTE_RE.test(line)) {
+      footnoteLines.push(line);
+      continue;
+    }
+
+    const bulletMatch = BULLET_LINE_RE.exec(line);
+    if (bulletMatch) {
+      const content = bulletMatch[1].trim();
+      const segMatch = SEGMENT_HEADING_RE.exec(content);
+      if (segMatch) {
+        const segNum = Number.parseInt(segMatch[2], 10);
+        segmentItems.push({
+          heading: segMatch[1].trim(),
+          body: segMatch[3].trim(),
+          raw: content,
+          statusHint: detectStatusHint(
+            content,
+            Number.isNaN(segNum) ? null : segNum,
+            segments
+          ),
+        });
+      } else {
+        const genericMatch = GENERIC_HEADING_RE.exec(content);
+        if (genericMatch) {
+          segmentItems.push({
+            heading: genericMatch[1].trim(),
+            body: genericMatch[2].trim(),
+            raw: content,
+            statusHint: detectStatusHint(content, null, segments),
+          });
+        } else {
+          segmentItems.push({
+            heading: '',
+            body: content,
+            raw: content,
+            statusHint: detectStatusHint(content, null, segments),
+          });
+        }
+      }
+      continue;
+    }
+
+    if (footnoteLines.length > 0) {
+      footnoteLines.push(line);
+    } else if (segmentItems.length > 0) {
+      // Continuation line of the previous segment bullet
+      const last = segmentItems[segmentItems.length - 1];
+      last.body = last.body ? `${last.body} ${line}` : line;
+      last.raw = `${last.raw} ${line}`;
+    } else {
+      overviewParagraphs.push(line);
+    }
+  }
+
+  return {
+    overviewParagraphs,
+    segmentItems,
+    footnote: footnoteLines.length > 0 ? footnoteLines.join(' ') : null,
+    isEmpty:
+      overviewParagraphs.length === 0 &&
+      segmentItems.length === 0 &&
+      footnoteLines.length === 0,
+  };
 }
 
 const ANONYMITY_MIN_N = 5;
@@ -455,10 +592,12 @@ export class SessionReportComponent implements OnInit, AfterViewInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly mote2Service = inject(Mote2SessionService);
+  private readonly document = inject(DOCUMENT);
 
   private chartCanvasRef?: ElementRef<HTMLCanvasElement>;
   private chartInstance: Chart | null = null;
   private viewReady = false;
+  private originalTitle = '';
 
   @ViewChild('uncertaintyChartCanvas')
   set uncertaintyChartCanvas(ref: ElementRef<HTMLCanvasElement> | undefined) {
@@ -470,6 +609,7 @@ export class SessionReportComponent implements OnInit, AfterViewInit {
 
   readonly roomId = signal<string>('');
   readonly report = signal<SessionReport | null>(null);
+  readonly courseName = signal<string>('');
   readonly loading = signal<boolean>(true);
   readonly errorMessage = signal<string>('');
   readonly chartDimension = signal<'comprehension' | 'affective'>('comprehension');
@@ -548,7 +688,19 @@ export class SessionReportComponent implements OnInit, AfterViewInit {
     this.segments().some((s) => s.source === 'local_fallback')
   );
 
+  readonly structuredNarrative = computed<StructuredNarrative>(() =>
+    parseExecutiveNarrative(this.report()?.narrativeText, this.segments())
+  );
+
+  readonly displayCourseName = computed<string>(() => {
+    const rep = this.report();
+    const explicit = (rep?.courseName || this.courseName() || '').trim();
+    return explicit || 'Sin curso';
+  });
+
   ngOnInit(): void {
+    this.originalTitle = this.document?.title || '';
+
     const onBeforePrint = () => {
       this.chartInstance?.resize();
     };
@@ -558,6 +710,7 @@ export class SessionReportComponent implements OnInit, AfterViewInit {
 
     this.destroyRef.onDestroy(() => {
       this.destroyChart();
+      this.restoreDocumentTitle();
       if (typeof window !== 'undefined') {
         window.removeEventListener('beforeprint', onBeforePrint);
       }
@@ -598,12 +751,7 @@ export class SessionReportComponent implements OnInit, AfterViewInit {
       )
       .subscribe((loaded) => {
         this.loading.set(false);
-        this.report.set(loaded);
-        if (loaded && this.viewReady) {
-          queueMicrotask(() => this.renderChart());
-        } else if (!loaded) {
-          this.destroyChart();
-        }
+        this.applyLoadedReport(loaded);
       });
   }
 
@@ -627,8 +775,7 @@ export class SessionReportComponent implements OnInit, AfterViewInit {
       .subscribe({
         next: (loaded) => {
           this.loading.set(false);
-          this.report.set(loaded);
-          queueMicrotask(() => this.renderChart());
+          this.applyLoadedReport(loaded);
         },
         error: () => {
           this.loading.set(false);
@@ -637,6 +784,63 @@ export class SessionReportComponent implements OnInit, AfterViewInit {
           );
         },
       });
+  }
+
+  private applyLoadedReport(loaded: SessionReport | null): void {
+    this.report.set(loaded);
+    if (!loaded) {
+      this.courseName.set('');
+      this.restoreDocumentTitle();
+      this.destroyChart();
+      return;
+    }
+
+    const directName = (loaded.courseName || '').trim();
+    if (directName) {
+      this.courseName.set(directName);
+      this.updateDocumentTitle(loaded.sessionNumber, directName);
+    } else {
+      this.courseName.set('');
+      this.updateDocumentTitle(loaded.sessionNumber, 'Sin curso');
+      if (loaded.courseId && typeof this.mote2Service.getCourses === 'function') {
+        this.mote2Service
+          .getCourses()
+          .pipe(
+            catchError(() => of([])),
+            takeUntilDestroyed(this.destroyRef)
+          )
+          .subscribe((courses) => {
+            const current = this.report();
+            if (!current || String(current.roomId) !== String(loaded.roomId)) {
+              return;
+            }
+            const found = Array.isArray(courses)
+              ? courses.find((c) => String(c._id) === String(loaded.courseId))
+              : undefined;
+            if (found?.name) {
+              this.courseName.set(found.name);
+              this.updateDocumentTitle(current.sessionNumber, found.name);
+            }
+          });
+      }
+    }
+
+    if (this.viewReady) {
+      queueMicrotask(() => this.renderChart());
+    }
+  }
+
+  private updateDocumentTitle(sessionNumber: number, courseName: string): void {
+    if (this.document) {
+      const resolvedCourse = (courseName || '').trim() || 'Sin curso';
+      this.document.title = `MoTE-2 - Informe Sesión #${sessionNumber} - ${resolvedCourse}`;
+    }
+  }
+
+  private restoreDocumentTitle(): void {
+    if (this.document) {
+      this.document.title = this.originalTitle;
+    }
   }
 
   setChartDimension(dimension: 'comprehension' | 'affective'): void {
@@ -662,9 +866,13 @@ export class SessionReportComponent implements OnInit, AfterViewInit {
       .subscribe({
         next: (updated) => {
           this.savingFeedback.set(false);
-          this.report.set(updated);
+          const mergedCourseName = updated.courseName || this.courseName() || undefined;
+          const merged: SessionReport = mergedCourseName
+            ? { ...updated, courseName: mergedCourseName }
+            : updated;
+          this.report.set(merged);
           this.feedbackMessage.set(
-            updated.teacherModifiedNextPlan
+            merged.teacherModifiedNextPlan
               ? 'Respuesta registrada: Sí realizarás ajustes en la siguiente planificación.'
               : 'Respuesta registrada: No realizarás ajustes en la siguiente planificación.'
           );

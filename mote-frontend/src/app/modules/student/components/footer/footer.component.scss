@@ -1,11 +1,20 @@
 .grid-nav {
   display: grid;
-  grid-template-columns: repeat(3, minmax(6.0625rem,9rem) );
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0.25rem 0.75rem;
   place-content: center;
 
+  @media (min-width: 640px) {
+    gap: 1.25rem;
+    padding: 0.35rem 1rem;
+  }
 }
-.footer{
 
-  background-color:  var(--main-accent_color);
+.footer {
+  background-color: var(--main-accent_color);
+  border-top: 1px solid #e2e8f0;
 }

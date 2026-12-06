@@ -1,72 +1,96 @@
 import { Injectable } from '@angular/core';
-import { getCookie, setCookie, removeCookie } from 'typescript-cookie';
 import jwt_decode from 'jwt-decode';
 import { JwtPayload } from '../interfaces/jwtPayLoad.interface';
 
+const ACCESS_TOKEN_KEY = 'token-mote';
+const REFRESH_TOKEN_KEY = 'refresh-token-mote';
+
 /**
- * Service for managing tokens.
- * @class
+ * Service for managing JWT tokens isolated per browser tab via sessionStorage.
+ * Allows simultaneous teacher and student sessions in separate normal tabs.
  */
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class TokenService {
+  private readonly memoryStore = new Map<string, string>();
 
-  constructor() { }
-
-  /**
-   * Saves the token to a cookie.
-   * @param {string} token - The token to be saved.
-   */
-  saveToken(token: string) {
-    setCookie('token-mote', token, { expires: 1, path: '/' }); // 1 day
+  private setItem(key: string, value: string): void {
+    this.memoryStore.set(key, value);
+    try {
+      sessionStorage.setItem(key, value);
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts; keep in-memory copy
+    }
   }
 
-  /**
-   * Retrieves the token from the cookie.
-   * @returns {string | undefined} The token.
-   */
-  getToken() {
-    const token = getCookie('token-mote');
-    return token;
+  private getItem(key: string): string | undefined {
+    try {
+      const stored = sessionStorage.getItem(key);
+      if (stored !== null) {
+        this.memoryStore.set(key, stored);
+        return stored;
+      }
+      this.memoryStore.delete(key);
+      return undefined;
+    } catch {
+      return this.memoryStore.get(key);
+    }
   }
 
-  /**
-   * Removes the token from the cookie.
-   */
-  removeToken() {
-    removeCookie('token-mote');
-  }
-
-  /**
-   * Removes the refresh token from the cookie.
-   */
-  removeRefreshToken() {
-    if (this.getRefreshToken()) {
-      removeCookie('refresh-token-mote');
+  private removeItem(key: string): void {
+    this.memoryStore.delete(key);
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // Ignore storage access errors in restricted contexts
     }
   }
 
   /**
-   * Saves the refresh token to a cookie.
-   * @param {string} token - The refresh token to be saved.
+   * Saves the access JWT token in sessionStorage (scoped to the current tab).
    */
-  saveRefreshToken(token: string) {
-    setCookie('refresh-token-mote', token, { expires: 1, path: '/' });
+  saveToken(token: string): void {
+    this.setItem(ACCESS_TOKEN_KEY, token);
   }
 
   /**
-   * Retrieves the refresh token from the cookie.
-   * @returns {string | undefined} The refresh token.
+   * Retrieves the access JWT token from sessionStorage.
    */
-  getRefreshToken() {
-    const token = getCookie('refresh-token-mote');
-    return token;
+  getToken(): string | undefined {
+    return this.getItem(ACCESS_TOKEN_KEY);
   }
 
   /**
-   * Checks if the token is valid.
-   * @returns {boolean} True if the token is valid, false otherwise.
+   * Removes the access JWT token from sessionStorage.
+   */
+  removeToken(): void {
+    this.removeItem(ACCESS_TOKEN_KEY);
+  }
+
+  /**
+   * Saves the refresh JWT token in sessionStorage (scoped to the current tab).
+   */
+  saveRefreshToken(token: string): void {
+    this.setItem(REFRESH_TOKEN_KEY, token);
+  }
+
+  /**
+   * Retrieves the refresh JWT token from sessionStorage.
+   */
+  getRefreshToken(): string | undefined {
+    return this.getItem(REFRESH_TOKEN_KEY);
+  }
+
+  /**
+   * Removes the refresh JWT token from sessionStorage.
+   */
+  removeRefreshToken(): void {
+    this.removeItem(REFRESH_TOKEN_KEY);
+  }
+
+  /**
+   * Checks if the access token is valid and not expired.
    */
   isValidToken(): boolean {
     const decodeToken = this.decodeToken();
@@ -80,8 +104,7 @@ export class TokenService {
   }
 
   /**
-   * Checks if the refresh token is valid.
-   * @returns {boolean} True if the refresh token is valid, false otherwise.
+   * Checks if the refresh token is valid and not expired.
    */
   isValidRefreshToken(): boolean {
     const token = this.getRefreshToken();

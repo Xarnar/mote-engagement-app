@@ -1,0 +1,259 @@
+<div class="reports-list-page">
+  <header class="flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+      <span class="page-kicker">MoTE-2 · Historial de sesiones cerradas</span>
+      <h2 class="m-0 mt-1 text-900 font-semibold">Informes de Sesión</h2>
+      <p class="m-0 mt-1 text-600 text-sm">
+        Consulta, filtra por curso y abre los informes post-sesión de tus clases finalizadas.
+      </p>
+    </div>
+    <div class="flex flex-wrap align-items-center gap-2">
+      <button
+        type="button"
+        pButton
+        pRipple
+        label="Actualizar"
+        icon="pi pi-refresh"
+        class="p-button-sm p-button-secondary p-button-outlined"
+        [loading]="loadingReports()"
+        (click)="refreshAll()"
+      ></button>
+      <a
+        pButton
+        pRipple
+        routerLink="/admin/panel/planning"
+        label="Planificar sesión"
+        icon="pi pi-calendar-plus"
+        class="p-button-sm"
+      ></a>
+    </div>
+  </header>
+
+  <!-- Barra de filtros y KPIs -->
+  <section class="surface-card p-4 shadow-2 border-round mb-4">
+    <div class="grid align-items-end">
+      <div class="col-12 md:col-6 lg:col-5">
+        <label for="reports-course-filter" class="block text-sm font-medium text-900 mb-2">
+          Filtrar por curso
+        </label>
+        <p-dropdown
+          inputId="reports-course-filter"
+          [options]="courseFilterOptions()"
+          [ngModel]="selectedCourseId()"
+          (ngModelChange)="onCourseFilterChange($event)"
+          optionLabel="label"
+          optionValue="value"
+          [loading]="loadingCourses()"
+          [filter]="courses().length > 5"
+          filterPlaceholder="Buscar curso…"
+          placeholder="Todos los cursos"
+          styleClass="w-full"
+          data-testid="course-filter-dropdown"
+        >
+          <ng-template let-option pTemplate="item">
+            <div class="flex align-items-center justify-content-between gap-2 w-full">
+              <span>{{ option.label }}</span>
+              <p-tag
+                *ngIf="option.modality"
+                [value]="formatModality(option.modality)"
+                [severity]="option.modality === 'hybrid' ? 'warning' : 'info'"
+                styleClass="text-xs"
+              ></p-tag>
+            </div>
+          </ng-template>
+        </p-dropdown>
+      </div>
+
+      <div class="col-12 md:col-2 flex align-items-end" *ngIf="hasActiveFilter()">
+        <button
+          type="button"
+          pButton
+          label="Limpiar filtro"
+          icon="pi pi-filter-slash"
+          class="p-button-sm p-button-text"
+          (click)="clearFilter()"
+        ></button>
+      </div>
+
+      <div class="col-12" [class.lg:col-7]="!hasActiveFilter()" [class.lg:col-5]="hasActiveFilter()">
+        <div class="kpi-strip">
+          <div class="kpi-pill">
+            <span class="kpi-pill__label">Informes</span>
+            <strong class="kpi-pill__value">{{ kpiSummary().total }}</strong>
+          </div>
+          <div class="kpi-pill kpi-pill--alert">
+            <span class="kpi-pill__label">Con alerta</span>
+            <strong class="kpi-pill__value">{{ kpiSummary().withAlerts }}</strong>
+          </div>
+          <div class="kpi-pill kpi-pill--ok">
+            <span class="kpi-pill__label">Sin alertas</span>
+            <strong class="kpi-pill__value">{{ kpiSummary().withoutAlerts }}</strong>
+          </div>
+          <div class="kpi-pill">
+            <span class="kpi-pill__label">Respuestas</span>
+            <strong class="kpi-pill__value">{{ kpiSummary().totalResponses }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Error -->
+  <div *ngIf="!loadingReports() && errorMessage()" class="surface-card p-4 shadow-2 border-round mb-4">
+    <p-message
+      severity="error"
+      [text]="errorMessage()"
+      styleClass="w-full mb-3 justify-content-start"
+    ></p-message>
+    <button
+      type="button"
+      pButton
+      label="Reintentar"
+      icon="pi pi-refresh"
+      class="p-button-sm"
+      (click)="loadReports()"
+    ></button>
+  </div>
+
+  <!-- Cargando -->
+  <div *ngIf="loadingReports()" class="surface-card p-6 shadow-2 border-round text-center">
+    <p-progressSpinner strokeWidth="4"></p-progressSpinner>
+    <p class="mt-3 text-600 m-0">Cargando informes previos…</p>
+  </div>
+
+  <!-- Tabla de informes -->
+  <section *ngIf="!loadingReports() && !errorMessage()" class="surface-card p-4 shadow-2 border-round">
+    <p-table
+      *ngIf="reports().length > 0; else emptyReports"
+      [value]="reports()"
+      [paginator]="reports().length > 10"
+      [rows]="10"
+      [rowsPerPageOptions]="[10, 25, 50]"
+      styleClass="p-datatable-sm p-datatable-striped"
+      responsiveLayout="scroll"
+      sortField="generatedAt"
+      [sortOrder]="-1"
+    >
+      <ng-template pTemplate="header">
+        <tr>
+          <th pSortableColumn="generatedAt">
+            Fecha <p-sortIcon field="generatedAt"></p-sortIcon>
+          </th>
+          <th pSortableColumn="courseName">
+            Curso <p-sortIcon field="courseName"></p-sortIcon>
+          </th>
+          <th pSortableColumn="sessionNumber">
+            Sesión <p-sortIcon field="sessionNumber"></p-sortIcon>
+          </th>
+          <th pSortableColumn="totalQuickResponses">
+            Respuestas <p-sortIcon field="totalQuickResponses"></p-sortIcon>
+          </th>
+          <th pSortableColumn="overallStatus">
+            Estado general <p-sortIcon field="overallStatus"></p-sortIcon>
+          </th>
+          <th>Narrativa</th>
+          <th class="text-right">Acción</th>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-item>
+        <tr>
+          <td class="text-sm white-space-nowrap">
+            <div class="font-medium text-900">
+              {{ item.generatedAt | date : 'dd/MM/yyyy' }}
+            </div>
+            <small class="text-600">{{ item.generatedAt | date : 'HH:mm' }}</small>
+          </td>
+          <td>
+            <div class="font-semibold text-900">{{ item.courseName }}</div>
+            <div class="flex flex-wrap align-items-center gap-1 mt-1">
+              <small *ngIf="item.courseCode" class="text-600">{{ item.courseCode }}</small>
+              <p-tag
+                *ngIf="item.courseModality"
+                [value]="formatModality(item.courseModality)"
+                [severity]="item.courseModality === 'hybrid' ? 'warning' : 'info'"
+                styleClass="text-xs"
+              ></p-tag>
+            </div>
+          </td>
+          <td class="white-space-nowrap">
+            <span class="session-badge">#{{ item.sessionNumber }}</span>
+            <small class="block text-600 mt-1">{{ item.segmentCount }} seg.</small>
+          </td>
+          <td class="text-sm white-space-nowrap">
+            <strong class="text-900">{{ item.totalQuickResponses }}</strong>
+            <small *ngIf="item.totalQuickResponses > 0" class="block text-600">
+              Inc: {{ formatRatePct(item.incomprehensionRate) }} · Af: {{ formatRatePct(item.negativeAffectRate) }}
+            </small>
+            <small *ngIf="item.totalQuickResponses === 0" class="block text-500">
+              Sin respuestas
+            </small>
+          </td>
+          <td>
+            <p-tag
+              [value]="getStatusLabel(item.overallStatus)"
+              [severity]="getStatusSeverity(item.overallStatus)"
+              styleClass="text-xs white-space-nowrap"
+            ></p-tag>
+            <small class="block text-600 mt-1 white-space-nowrap">
+              {{ item.okSegmentsCount }} ok · {{ item.alertSegmentsCount }} alerta · {{ item.insufficientSegmentsCount }} insuf.
+            </small>
+          </td>
+          <td>
+            <p-tag
+              [value]="item.narrativeSource === 'llm' && item.passedVerification ? 'IA verificada' : 'Plantilla'"
+              [severity]="item.narrativeSource === 'llm' && item.passedVerification ? 'success' : 'secondary'"
+              [icon]="item.narrativeSource === 'llm' && item.passedVerification ? 'pi pi-verified' : 'pi pi-file-check'"
+              styleClass="text-xs white-space-nowrap"
+            ></p-tag>
+          </td>
+          <td class="text-right white-space-nowrap">
+            <a
+              pButton
+              pRipple
+              [routerLink]="['/admin/panel/sessionReport', item.roomId]"
+              label="Ver informe"
+              icon="pi pi-arrow-right"
+              iconPos="right"
+              class="p-button-sm p-button-outlined"
+              [attr.data-testid]="'open-report-' + item.roomId"
+            ></a>
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+
+    <ng-template #emptyReports>
+      <div class="empty-state text-center py-6 px-3" data-testid="empty-reports-state">
+        <i class="pi pi-folder-open empty-state__icon"></i>
+        <h3 class="m-0 mt-3 text-900 text-lg font-semibold">
+          {{ hasActiveFilter() ? 'No hay informes para este curso' : 'Aún no tienes sesiones cerradas' }}
+        </h3>
+        <p class="m-0 mt-2 text-600 text-sm">
+          {{
+            hasActiveFilter()
+              ? 'Prueba seleccionando «Todos los cursos» o finaliza una sesión en este curso.'
+              : 'Cuando cierres una clase planificada con «Finalizar sesión», su informe post-sesión aparecerá aquí.'
+          }}
+        </p>
+        <div class="flex flex-wrap justify-content-center gap-2 mt-4">
+          <button
+            *ngIf="hasActiveFilter()"
+            type="button"
+            pButton
+            label="Ver todos los cursos"
+            icon="pi pi-filter-slash"
+            class="p-button-sm p-button-outlined"
+            (click)="clearFilter()"
+          ></button>
+          <a
+            pButton
+            routerLink="/admin/panel/planning"
+            label="Planificar nueva sesión"
+            icon="pi pi-calendar-plus"
+            class="p-button-sm"
+          ></a>
+        </div>
+      </div>
+    </ng-template>
+  </section>
+</div>

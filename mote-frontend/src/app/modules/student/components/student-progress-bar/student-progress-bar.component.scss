@@ -1,13 +1,18 @@
 .progressBar-container {
   display: grid;
-  grid-template-columns: auto; /* Dos columnas: una para el icono y otra para el texto */
-  align-items: center; /* Alinea el contenido verticalmente en el centro */
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
   justify-content: center;
   width: 100%;
-  height: 4.3125rem;
-  padding: 0 1rem;
+  min-height: 4.3125rem;
+  padding: 0.5rem 1rem;
   border: none;
-  background: var(--main-accent-color, #f0f0f0);
+  background: var(--main-accent_color, #f0f0f0);
+
+  @media (min-width: 640px) {
+    border-radius: 0.75rem;
+    padding: 0.65rem 1.5rem;
+  }
 }
 
 .progressBar-container__text {

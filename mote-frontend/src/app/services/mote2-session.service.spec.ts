@@ -151,6 +151,18 @@ describe('Mote2SessionService', () => {
     expect(reqGetPlan.request.method).toBe('GET');
     reqGetPlan.flush(mockPlan);
 
+    service.getSessionReports().subscribe();
+    const reqReportsAll = httpMock.expectOne(`${environment.baseUrl}/session-reports`);
+    expect(reqReportsAll.request.method).toBe('GET');
+    reqReportsAll.flush([]);
+
+    service.getSessionReports('c1').subscribe();
+    const reqReportsByCourse = httpMock.expectOne(
+      `${environment.baseUrl}/session-reports?courseId=c1`
+    );
+    expect(reqReportsByCourse.request.method).toBe('GET');
+    reqReportsByCourse.flush([]);
+
     service.getSessionReportByRoom('room-1').subscribe();
     const reqReport = httpMock.expectOne(
       `${environment.baseUrl}/session-reports/room/room-1`

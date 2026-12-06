@@ -189,7 +189,7 @@ def test_health_endpoint() -> None:
     assert body["service"] == "mote-analytics"
     assert body["llmProvider"] == "gemini"
     assert body["llmConfigured"] is False
-    assert body["model"] == "gemini-2.5-flash"
+    assert body["model"] == "gemini-3.5-flash-lite"
 
 
 def test_analyze_session_matches_mote_backend_contract_and_history_extraction() -> None:

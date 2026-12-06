@@ -1,5 +1,6 @@
 <student-header (openModalEvent)="openModal()" />
 
+<div class="student-shell">
 <!-- Barra discreta MoTE-2: segmento activo + selector de modalidad -->
 <section
   class="student-context-bar"
@@ -119,4 +120,7 @@
 
 <student-quick-poll-modal></student-quick-poll-modal>
 
-<router-outlet></router-outlet>
+<main class="student-shell__content">
+  <router-outlet></router-outlet>
+</main>
+</div>

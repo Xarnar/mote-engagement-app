@@ -9,7 +9,7 @@
   [resizable]="false"
   [blockScroll]="true"
   styleClass="quick-poll-dialog"
-  [style]="{ width: 'min(440px, 94vw)' }"
+  [style]="{ width: 'min(540px, 94vw)', maxWidth: '540px' }"
 >
   <ng-template pTemplate="header">
     <div class="flex flex-column gap-1" *ngIf="poll() as activePoll">

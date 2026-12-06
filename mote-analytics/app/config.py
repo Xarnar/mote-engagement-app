@@ -60,11 +60,11 @@ class Settings:
     # Capa 4: LLM narrative & strict numeric verifier
     llm_provider: str = "gemini"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     llm_temperature: float = 0.2
     llm_timeout_seconds: float = 10.0
-    llm_max_output_tokens: int = 1200
+    llm_max_output_tokens: int = 1500
     numeric_tolerance_pct: float = 0.5
 
     @property
@@ -88,13 +88,13 @@ def load_settings() -> Settings:
         alert_probability_threshold=_get_float("ALERT_PROBABILITY_THRESHOLD", 0.70),
         llm_provider=os.getenv("LLM_PROVIDER", "gemini").strip().lower() or "gemini",
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-        or "gemini-2.5-flash",
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+        or "gemini-3.5-flash-lite",
         gemini_base_url=os.getenv(
             "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
         ).rstrip("/"),
         llm_temperature=_get_float("LLM_TEMPERATURE", 0.2),
         llm_timeout_seconds=_get_float("LLM_TIMEOUT_SECONDS", 10.0),
-        llm_max_output_tokens=_get_int("LLM_MAX_OUTPUT_TOKENS", 1200),
+        llm_max_output_tokens=_get_int("LLM_MAX_OUTPUT_TOKENS", 1500),
         numeric_tolerance_pct=_get_float("NUMERIC_TOLERANCE_PCT", 0.5),
     )

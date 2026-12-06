@@ -33,22 +33,45 @@ MODALITY_LABELS: dict[str, str] = {
 SYSTEM_PROMPT = (
     "Eres un asistente académico técnico que redacta en español el resumen "
     "ejecutivo post-sesión de MoTE-2 para un docente universitario.\n"
-    "REGLAS ESTRICTAS:\n"
-    "1. Usa EXCLUSIVAMENTE los datos numéricos, estados de clasificación y "
-    "sugerencias exactas presentes en el JSON proporcionado.\n"
-    "2. NO inventes, calcules, interpoles ni agregues ningún número, porcentaje, "
-    "conteo, duración ni probabilidad que no aparezca en el JSON.\n"
-    "3. Escribe todas las cifras en dígitos (ej. 25 %, 0.48, 12 de 40). "
-    "No uses listas numeradas; emplea párrafos breves o viñetas con guion (-).\n"
-    "4. Incluye explícitamente el signo % en todos los porcentajes y mantén los "
-    "títulos exactos de cada segmento entre comillas.\n"
-    "5. Si una modalidad (aula o distancia) tiene hiddenForAnonymity=true, indica "
-    "únicamente que se omitió para proteger el anonimato (< 5 respuestas) sin "
-    "mencionar cifras de esa modalidad.\n"
-    "6. No inventes sugerencias adicionales: cita únicamente las del campo "
-    "'suggestions' de cada segmento.\n"
-    "7. Tono claro, conciso, orientado a un docente sin formación estadística "
-    "avanzada, recordando que las clasificaciones orientan y no imponen decisiones."
+    "ESTRUCTURA OBLIGATORIA (texto plano, SIN markdown **, *, # ni listas numeradas, "
+    "separando los 3 bloques con una línea en blanco):\n"
+    "1) Panorama general (1 párrafo breve sin viñetas ni encabezado): resume el número "
+    "de sesión, modalidad, total de segmentos, estudiantes conectados, total de respuestas "
+    "rápidas, incomprensión y afecto negativo globales observados (si hubo respuestas), "
+    "tipo de previa bayesiana (menciona Beta(1, 1) SOLO si isFirstSessionPrior es true; "
+    "si es false menciona closedSessionsCount sesiones previas y NO escribas Beta(1, 1)) "
+    "y la distribución de estados (atención sugerida, sin alertas, datos insuficientes).\n"
+    "2) Detalle por segmento (tras una línea en blanco): escribe EXACTAMENTE una línea "
+    "por cada segmento en orden, comenzando siempre con:\n"
+    '- Segmento N ("Título exacto", tipo): ...\n'
+    "Incluye duración prevista y real (si actualDurationMin no es null), participación "
+    "(respondedCount de connectedCount y responseRatePct%), estado (classificationLabel), "
+    "dificultad anticipada (sí/no), métricas de incomprensión y afecto negativo cuando "
+    "classification != 'datos_insuficientes' (conteo rawCount/respondedCount, rawPct%, "
+    "estimación bayesiana posteriorMeanPct%, IC 95%: ci95LowPct% a ci95HighPct% y "
+    "probabilidad probAboveThreshold de superar alertThresholdPct%), comparación "
+    "aula/distancia (o aviso de omisión por anonimato si hiddenForAnonymity=true) y "
+    "las sugerencias exactas del campo 'suggestions'.\n"
+    "3) Nota aclaratoria al pie (tras una línea en blanco): una única línea que comience "
+    "exactamente con 'Nota: ' recordando que las estimaciones y sugerencias orientan la "
+    "reflexión docente y no sustituyen su criterio pedagógico.\n"
+    "REGLAS NUMÉRICAS ESTRICTAS (el texto pasa por un verificador automático):\n"
+    "- COPIA LITERALMENTE las cifras del JSON (ya vienen redondeadas; NO redondees, "
+    "NO trunques, NO inventes, NO sumes, NO restes ni calcules complementos como "
+    "cuántos SÍ entendieron, cuántos NO respondieron o porcentajes 100% - X%).\n"
+    "- Escribe todas las cifras en dígitos con punto decimal y porcentajes entre "
+    "paréntesis junto a cada fracción (ej. 25.0%, 0.48, 12/20 (60.0%)). "
+    "NO uses ordinales (1.er, 2.º) ni listas numeradas.\n"
+    "- Coloca el signo % pegado a TODOS los porcentajes, incluyendo ambos extremos de "
+    "cada intervalo (ej. IC 95%: 8.0% a 35.8%) y el umbral (25.0%).\n"
+    "- Usa las etiquetas en español ('courseModalityLabel' para la modalidad y "
+    "'typeLabel' para el tipo de segmento) y mantén los títulos exactos entre comillas dobles.\n"
+    "- Si aula o distancia tiene hiddenForAnonymity=true, indica únicamente que se "
+    "omitió para proteger el anonimato (menos de 5 respuestas) sin mencionar ninguna "
+    "cifra de esa modalidad.\n"
+    "- Cita únicamente las sugerencias textuales del campo 'suggestions'. Si la lista "
+    "'suggestions' está vacía, omite la mención o escribe 'sin sugerencias específicas' "
+    "(NUNCA escribas corchetes '[]')."
 )
 
 
@@ -127,6 +150,12 @@ def _compute_session_totals(segments_analysis: list[dict[str, Any]]) -> dict[str
     }
 
 
+def _round_opt(value: Any, ndigits: int) -> float | None:
+    if value is None:
+        return None
+    return round(float(value), ndigits)
+
+
 def build_llm_anonymous_payload(
     *,
     session_number: int,
@@ -172,8 +201,8 @@ def build_llm_anonymous_payload(
                 modality_comparison[mod] = {
                     "hiddenForAnonymity": False,
                     "respondedCount": int(entry.get("quickResponsesCount") or 0),
-                    "incomprehensionPct": entry.get("incomprehensionPct"),
-                    "negativeAffectPct": entry.get("negativeAffectPct"),
+                    "incomprehensionPct": _round_opt(entry.get("incomprehensionPct"), 1),
+                    "negativeAffectPct": _round_opt(entry.get("negativeAffectPct"), 1),
                 }
 
         suggestions_texts = [
@@ -182,15 +211,18 @@ def build_llm_anonymous_payload(
 
         seg_connected = int(raw.get("connectedCount") or connected_count or 0)
         seg_n = int(qr.get("total") or 0)
-        response_rate_pct = round(float(qr.get("responseRate") or 0.0) * 100.0, 2)
+        response_rate_pct = round(float(qr.get("responseRate") or 0.0) * 100.0, 1)
+        seg_type_raw = str(seg.get("type") or "exposicion")
+        seg_type_label = SEGMENT_TYPE_LABELS.get(seg_type_raw.lower(), seg_type_raw)
 
         seg_entry: dict[str, Any] = {
             "segmentNumber": int(seg.get("segmentIndex", 0)) + 1,
             "title": str(seg.get("title") or "Segmento"),
-            "type": str(seg.get("type") or "exposicion"),
-            "plannedDurationMin": seg.get("plannedDurationMin"),
-            "actualDurationMin": seg.get("actualDurationMin"),
-            "durationDeltaMin": analytics.get("durationDeltaMin"),
+            "type": seg_type_raw,
+            "typeLabel": seg_type_label,
+            "plannedDurationMin": _round_opt(seg.get("plannedDurationMin"), 1),
+            "actualDurationMin": _round_opt(seg.get("actualDurationMin"), 2),
+            "durationDeltaMin": _round_opt(analytics.get("durationDeltaMin"), 1),
             "anticipatedDifficulty": bool(seg.get("anticipatedDifficulty", False)),
             "connectedCount": seg_connected,
             "respondedCount": seg_n,
@@ -200,31 +232,35 @@ def build_llm_anonymous_payload(
             "alertDimensions": analytics.get("alertDimensions", []),
             "comprehension": {
                 "rawCount": int(comp.get("observedSuccesses") or 0),
-                "rawPct": comp.get("rawPct"),
-                "posteriorMeanPct": comp.get("posteriorMeanPct"),
-                "ci95LowPct": comp_ci.get("lowerPct"),
-                "ci95HighPct": comp_ci.get("upperPct"),
-                "probAboveThreshold": comp.get("probAboveThreshold"),
-                "probAboveThresholdPct": comp.get("probAboveThresholdPct"),
-                "wilson95LowPct": comp_w.get("lowerPct"),
-                "wilson95HighPct": comp_w.get("upperPct"),
+                "rawPct": _round_opt(comp.get("rawPct"), 1),
+                "posteriorMeanPct": _round_opt(comp.get("posteriorMeanPct"), 1),
+                "ci95LowPct": _round_opt(comp_ci.get("lowerPct"), 1),
+                "ci95HighPct": _round_opt(comp_ci.get("upperPct"), 1),
+                "probAboveThreshold": _round_opt(comp.get("probAboveThreshold"), 2),
+                "probAboveThresholdPct": _round_opt(comp.get("probAboveThresholdPct"), 1),
+                "wilson95LowPct": _round_opt(comp_w.get("lowerPct"), 1),
+                "wilson95HighPct": _round_opt(comp_w.get("upperPct"), 1),
             },
             "affective": {
                 "rawCount": int(aff.get("observedSuccesses") or 0),
-                "rawPct": aff.get("rawPct"),
-                "posteriorMeanPct": aff.get("posteriorMeanPct"),
-                "ci95LowPct": aff_ci.get("lowerPct"),
-                "ci95HighPct": aff_ci.get("upperPct"),
-                "probAboveThreshold": aff.get("probAboveThreshold"),
-                "probAboveThresholdPct": aff.get("probAboveThresholdPct"),
-                "wilson95LowPct": aff_w.get("lowerPct"),
-                "wilson95HighPct": aff_w.get("upperPct"),
+                "rawPct": _round_opt(aff.get("rawPct"), 1),
+                "posteriorMeanPct": _round_opt(aff.get("posteriorMeanPct"), 1),
+                "ci95LowPct": _round_opt(aff_ci.get("lowerPct"), 1),
+                "ci95HighPct": _round_opt(aff_ci.get("upperPct"), 1),
+                "probAboveThreshold": _round_opt(aff.get("probAboveThreshold"), 2),
+                "probAboveThresholdPct": _round_opt(aff.get("probAboveThresholdPct"), 1),
+                "wilson95LowPct": _round_opt(aff_w.get("lowerPct"), 1),
+                "wilson95HighPct": _round_opt(aff_w.get("upperPct"), 1),
             },
             "modalityComparison": modality_comparison,
             "modalityGap": (
                 {
-                    "incomprehensionDeltaPct": analytics["modalityGap"]["incomprehensionDeltaPct"],
-                    "negativeAffectDeltaPct": analytics["modalityGap"]["negativeAffectDeltaPct"],
+                    "incomprehensionDeltaPct": _round_opt(
+                        analytics["modalityGap"]["incomprehensionDeltaPct"], 1
+                    ),
+                    "negativeAffectDeltaPct": _round_opt(
+                        analytics["modalityGap"]["negativeAffectDeltaPct"], 1
+                    ),
                 }
                 if analytics.get("modalityGap")
                 else None
@@ -233,18 +269,25 @@ def build_llm_anonymous_payload(
         }
         anon_segments.append(seg_entry)
 
+    rounded_totals = {
+        **totals,
+        "globalIncomprehensionPct": round(float(totals["globalIncomprehensionPct"]), 1),
+        "globalNegativeAffectPct": round(float(totals["globalNegativeAffectPct"]), 1),
+    }
+    modality_raw = (course_modality or "no_especificada").lower()
     return {
         "sessionNumber": int(session_number),
         "courseModality": course_modality or "no_especificada",
+        "courseModalityLabel": MODALITY_LABELS.get(modality_raw, "no especificada"),
         "connectedCount": int(connected_count),
         "isFirstSessionPrior": is_first_session,
         "closedSessionsCount": int(closed_sessions_count),
-        "alertThresholdPct": round(settings.alert_threshold * 100.0, 2),
-        "alertProbabilityThreshold": round(settings.alert_probability_threshold, 4),
+        "alertThresholdPct": round(settings.alert_threshold * 100.0, 1),
+        "alertProbabilityThreshold": round(settings.alert_probability_threshold, 2),
         "minResponses": int(settings.min_responses),
         "anonymityMinResponses": int(settings.anonymity_min_n),
-        "credibleIntervalLevelPct": round(settings.credible_interval_level * 100.0, 2),
-        **totals,
+        "credibleIntervalLevelPct": round(settings.credible_interval_level * 100.0, 1),
+        **rounded_totals,
         "segments": anon_segments,
     }
 
@@ -399,7 +442,9 @@ _TOKEN_RE = re.compile(
     r"(?P<suffix>\s*(?:%|por\s+ciento\b|puntos?\s+porcentuales?\b|p\.?p\.?(?![A-Za-zÀ-ÿ0-9])))?",
     re.IGNORECASE,
 )
-_RANGE_CONNECTOR_RE = re.compile(r"^\s*(?:a|y|hasta|o)\s*$", re.IGNORECASE)
+_RANGE_CONNECTOR_RE = re.compile(r"^\s*(?:a|hasta|o)\s*$", re.IGNORECASE)
+_AND_CONNECTOR_RE = re.compile(r"^\s*y\s*$", re.IGNORECASE)
+_ENTRE_PREFIX_RE = re.compile(r"\bentre\s+$", re.IGNORECASE)
 _BRACKET_CONNECTOR_RE = re.compile(r"^\s*[,;]\s*$")
 _CLOSING_PCT_RE = re.compile(
     r"^\s*[\]\)]\s*(?:%|por\s+ciento\b|puntos?\s+porcentuales?\b)",
@@ -445,14 +490,21 @@ def extract_numbers_from_text(
         values.append(val)
         raws.append(m.group(0).strip())
 
-    # Propagate percentage kind across Spanish ranges like 'entre 15 y 37 %' or '[15, 37]%'
+    # Propagate percentage kind across Spanish ranges like 'entre 15 y 37 %',
+    # '15 a 37 %', or '[15, 37]%', without misclassifying fraction denominators
+    # such as '13/43 y 30.2%' as percentages.
     for idx in range(len(matches) - 1, 0, -1):
         prev_m = matches[idx - 1]
         curr_m = matches[idx]
         between = cleaned[prev_m.end() : curr_m.start()]
-        if kinds[idx] == "percentage" and _RANGE_CONNECTOR_RE.match(between):
-            kinds[idx - 1] = "percentage"
-        elif _BRACKET_CONNECTOR_RE.match(between):
+        before_prev = cleaned[: prev_m.start()]
+        is_fraction_denominator = before_prev.rstrip().endswith("/")
+        if kinds[idx] == "percentage" and not is_fraction_denominator:
+            if _RANGE_CONNECTOR_RE.match(between):
+                kinds[idx - 1] = "percentage"
+            elif _AND_CONNECTOR_RE.match(between) and _ENTRE_PREFIX_RE.search(before_prev):
+                kinds[idx - 1] = "percentage"
+        if _BRACKET_CONNECTOR_RE.match(between) and not is_fraction_denominator:
             after_curr = cleaned[curr_m.end() :]
             if kinds[idx] == "percentage" or _CLOSING_PCT_RE.match(after_curr):
                 kinds[idx] = "percentage"
@@ -544,7 +596,7 @@ def build_deterministic_template(
     mod_label = MODALITY_LABELS.get((course_modality or "").lower())
     mod_fragment = f" (modalidad {mod_label})" if mod_label else ""
 
-    lines: list[str] = [
+    overview_lines: list[str] = [
         (
             f"Sesión #{session_number}{mod_fragment} finalizada con "
             f"{totals['totalSegments']} segmento(s), {connected_count} estudiante(s) "
@@ -558,7 +610,7 @@ def build_deterministic_template(
             prior_note = "distribución previa poco informativa Beta(1, 1) (primera sesión sin historial)"
         else:
             prior_note = f"previa empírica del curso basada en {closed_sessions_count} sesión(es) previa(s)"
-        lines.append(
+        overview_lines.append(
             f"Resumen global: incomprensión observada de "
             f"{_fmt_pct(totals['globalIncomprehensionPct'])} "
             f"({totals['globalIncomprehensionCount']}/{totals['totalQuickResponses']}); "
@@ -567,18 +619,19 @@ def build_deterministic_template(
             f"Estimación bayesiana calculada con {prior_note}."
         )
     else:
-        lines.append(
+        overview_lines.append(
             "No se registraron respuestas rápidas durante la sesión; todos los "
             "segmentos se reportan sin evidencia suficiente de consulta rápida."
         )
 
     counts = totals["segmentsByClassification"]
-    lines.append(
+    overview_lines.append(
         f"Distribución de estados: {counts['atencion_sugerida']} con atención sugerida, "
         f"{counts['sin_alertas']} sin alertas y {counts['datos_insuficientes']} con "
         "datos insuficientes."
     )
 
+    segment_lines: list[str] = []
     threshold_pct = settings.alert_threshold * 100.0
     for seg in segments_analysis:
         seg_num = int(seg.get("segmentIndex", 0)) + 1
@@ -596,7 +649,7 @@ def build_deterministic_template(
         resp_rate_pct = float(qr.get("responseRate") or 0.0) * 100.0
         anticipated = "sí" if seg.get("anticipatedDifficulty") else "no"
 
-        parts = [f'- Segmento {seg_num} ("{title}", {seg_type}).']
+        parts = [f'- Segmento {seg_num} ("{title}", {seg_type}):']
 
         planned = seg.get("plannedDurationMin")
         actual = seg.get("actualDurationMin")
@@ -666,6 +719,22 @@ def build_deterministic_template(
                     f"{_fmt_pct(float(distancia['incomprehensionPct']))} incomprensión, "
                     f"{_fmt_pct(float(distancia['negativeAffectPct']))} afecto negativo)."
                 )
+            elif not aula_hidden and dist_hidden:
+                parts.append(
+                    f"Modalidad aula: {aula_n} respuestas "
+                    f"({_fmt_pct(float(aula['incomprehensionPct']))} incomprensión, "
+                    f"{_fmt_pct(float(aula['negativeAffectPct']))} afecto negativo); "
+                    f"modalidad distancia omitida para proteger el anonimato "
+                    f"(menos de {settings.anonymity_min_n} respuestas)."
+                )
+            elif aula_hidden and not dist_hidden:
+                parts.append(
+                    f"Modalidad distancia: {dist_n} respuestas "
+                    f"({_fmt_pct(float(distancia['incomprehensionPct']))} incomprensión, "
+                    f"{_fmt_pct(float(distancia['negativeAffectPct']))} afecto negativo); "
+                    f"modalidad aula omitida para proteger el anonimato "
+                    f"(menos de {settings.anonymity_min_n} respuestas)."
+                )
             elif (aula_n > 0 and aula_hidden) or (dist_n > 0 and dist_hidden):
                 parts.append(
                     "Comparación aula/distancia omitida en modalidades con menos de "
@@ -677,13 +746,44 @@ def build_deterministic_template(
             sug_joined = " ".join(s["text"] for s in suggestions if s.get("text"))
             parts.append(f"Sugerencia(s): {sug_joined}")
 
-        lines.append(" ".join(parts))
+        segment_lines.append(" ".join(parts))
 
-    lines.append(
+    footnote = (
         "Nota: estas estimaciones y sugerencias orientan la reflexión docente y "
         "no sustituyen su criterio pedagógico."
     )
-    return "\n".join(lines)
+    blocks: list[str] = ["\n".join(overview_lines)]
+    if segment_lines:
+        blocks.append("\n".join(segment_lines))
+    blocks.append(footnote)
+    return "\n\n".join(blocks)
+
+
+def _extract_error_detail(exc: Exception, api_key: str) -> tuple[str, str]:
+    """Build sanitized (fallback_reason, log_detail) without ever leaking secrets."""
+    secret = api_key.strip()
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+        status_code = exc.response.status_code
+        api_msg = ""
+        try:
+            body = exc.response.json()
+            if isinstance(body, dict):
+                err_obj = body.get("error")
+                if isinstance(err_obj, dict) and err_obj.get("message"):
+                    api_msg = str(err_obj["message"]).strip()
+        except Exception:  # noqa: BLE001
+            api_msg = (exc.response.text or "").strip()
+        api_msg = " ".join(api_msg.split())[:260]
+        if secret:
+            api_msg = api_msg.replace(secret, "<REDACTED>")
+        reason = f"llm_error: HTTPStatusError ({status_code})"
+        detail = f"HTTP {status_code}: {api_msg}" if api_msg else f"HTTP {status_code}"
+        return reason, detail
+
+    detail = " ".join(str(exc).split())[:260]
+    if secret:
+        detail = detail.replace(secret, "<REDACTED>")
+    return f"llm_error: {type(exc).__name__}", detail or type(exc).__name__
 
 
 async def call_gemini_api(
@@ -693,16 +793,21 @@ async def call_gemini_api(
     """Invoke Gemini generateContent API over HTTPS with anonymous JSON only."""
     url = f"{settings.gemini_base_url}/models/{settings.gemini_model}:generateContent"
     user_prompt = (
-        "Redacta un resumen ejecutivo claro y conciso en español para el docente "
-        "a partir del siguiente JSON con agregados numéricos anónimos de la sesión:\n"
+        "Redacta el resumen ejecutivo en texto plano siguiendo EXACTAMENTE los 3 bloques "
+        "separados por línea en blanco (1. panorama general sin viñetas, 2. una línea "
+        "'- Segmento N (\"Título exacto\", tipo): ...' por segmento, 3. línea final 'Nota: ...') "
+        "y usando únicamente las cifras exactas del siguiente JSON anónimo:\n"
         f"```json\n{json.dumps(anonymous_payload, ensure_ascii=False)}\n```"
     )
     generation_config: dict[str, Any] = {
         "temperature": settings.llm_temperature,
         "maxOutputTokens": settings.llm_max_output_tokens,
     }
-    if "2.5-flash" in settings.gemini_model:
+    model_lower = settings.gemini_model.lower()
+    if "2.5-flash" in model_lower:
         generation_config["thinkingConfig"] = {"thinkingBudget": 0}
+    elif model_lower.startswith("gemini-3"):
+        generation_config["thinkingConfig"] = {"thinkingLevel": "minimal"}
 
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
@@ -722,10 +827,24 @@ async def call_gemini_api(
     candidates = data.get("candidates") or []
     if not candidates:
         raise ValueError("Gemini API returned no candidates")
-    parts = ((candidates[0].get("content") or {}).get("parts")) or []
-    text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    first_candidate = candidates[0]
+    finish_reason = first_candidate.get("finishReason")
+    if finish_reason == "MAX_TOKENS":
+        logger.warning(
+            "Gemini API response hit MAX_TOKENS (model=%s, maxOutputTokens=%d).",
+            settings.gemini_model,
+            settings.llm_max_output_tokens,
+        )
+    parts = ((first_candidate.get("content") or {}).get("parts")) or []
+    text = "".join(
+        p.get("text", "")
+        for p in parts
+        if isinstance(p, dict) and not p.get("thought")
+    ).strip()
     if not text:
-        raise ValueError("Gemini API returned empty text")
+        raise ValueError(
+            f"Gemini API returned empty text (finishReason={finish_reason or 'unknown'})"
+        )
     return text
 
 
@@ -779,15 +898,26 @@ async def generate_verified_narrative(
 
     provider = settings.llm_provider.strip().lower()
     if provider != "gemini" or (not settings.has_valid_gemini_key and llm_caller is None):
+        reason = (
+            "llm_provider_template"
+            if provider == "template"
+            else f"llm_provider_unsupported:{provider}"
+            if provider != "gemini"
+            else "llm_not_configured"
+        )
+        logger.warning(
+            "Layer 4 fallback to deterministic template (reason=%s, provider=%s, model=%s).",
+            reason,
+            provider,
+            settings.gemini_model,
+        )
         return NarrativeResult(
             narrative_text=fallback_text,
             narrative_source="template",
             passed_verification=True,
             llm_attempted=False,
             llm_verification_passed=None,
-            fallback_reason=(
-                "llm_provider_template" if provider == "template" else "llm_not_configured"
-            ),
+            fallback_reason=reason,
         )
 
     caller = llm_caller or call_gemini_api
@@ -804,14 +934,20 @@ async def generate_verified_narrative(
     try:
         draft = await caller(anonymous_payload, settings)
     except Exception as exc:  # noqa: BLE001 — intentional safe fallback to template
-        logger.warning("LLM generation failed (%s); falling back to template.", exc)
+        fallback_reason, error_detail = _extract_error_detail(exc, settings.gemini_api_key)
+        logger.warning(
+            "Layer 4 LLM generation failed (model=%s, reason=%s, detail=%s); falling back to template.",
+            settings.gemini_model,
+            fallback_reason,
+            error_detail,
+        )
         return NarrativeResult(
             narrative_text=fallback_text,
             narrative_source="template",
             passed_verification=True,
             llm_attempted=True,
             llm_verification_passed=False,
-            fallback_reason=f"llm_error: {type(exc).__name__}",
+            fallback_reason=fallback_reason,
         )
 
     verification = verify_narrative_numbers(
@@ -820,6 +956,11 @@ async def generate_verified_narrative(
         tolerance_pct=settings.numeric_tolerance_pct,
     )
     if verification.passed:
+        logger.info(
+            "Layer 4 LLM narrative passed numeric verification (model=%s, checked_tokens=%d).",
+            settings.gemini_model,
+            len(verification.extracted),
+        )
         return NarrativeResult(
             narrative_text=draft.strip(),
             narrative_source="llm",
@@ -828,9 +969,17 @@ async def generate_verified_narrative(
             llm_verification_passed=True,
         )
 
+    unverified_summary = [
+        {"raw": t.raw, "value": t.value, "kind": t.kind}
+        for t in verification.unverified
+    ]
+    draft_preview = " ".join(draft.split())[:300]
     logger.warning(
-        "LLM draft rejected by numeric verifier (%s); falling back to template.",
+        "Layer 4 LLM draft rejected by numeric verifier (model=%s, reason=%s, unverified=%s, preview=%r); falling back to template.",
+        settings.gemini_model,
         verification.reason,
+        unverified_summary,
+        draft_preview,
     )
     return NarrativeResult(
         narrative_text=fallback_text,

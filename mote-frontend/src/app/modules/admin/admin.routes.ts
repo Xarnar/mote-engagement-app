@@ -11,6 +11,7 @@ import { dashboardroleGuard } from '../../guards/dashboardrole.guard';
 import {FlashquestionsComponent} from "./pages/flashquestions/flashquestions.component";
 import { SessionPlanningComponent } from "./pages/session-planning/session-planning.component";
 import { SessionReportComponent } from "./pages/session-report/session-report.component";
+import { SessionReportsListComponent } from "./pages/session-reports-list/session-reports-list.component";
 export const routes: Routes = [
   {
     path: '',
@@ -25,6 +26,7 @@ export const routes: Routes = [
       {path: '', data: { breadcrumb: 'home' }, loadComponent: () => AdminHomeComponent},
       { path: 'comments', data: { breadcrumb: 'comentarios' }, loadChildren: () => import('./pages/comments/comments.app.module').then(m => m.CommentsAppModule) },
       { path: 'planning', data: { breadcrumb: 'planificación' }, loadComponent: () => SessionPlanningComponent},
+      { path: 'reports', data: { breadcrumb: 'informes de sesión' }, loadComponent: () => SessionReportsListComponent},
       { path: 'sessionReport/:roomId', data: { breadcrumb: 'informe de sesión' }, loadComponent: () => SessionReportComponent},
       { path: 'roomInfo', data: { breadcrumb: 'sala' }, loadComponent: () => RoomInfoComponent},
       { path: 'dashboard', data: { breadcrumb: 'dashboard' }, loadComponent: () => DashboardComponent},

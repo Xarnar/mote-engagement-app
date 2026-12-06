@@ -9,7 +9,7 @@ Servicio HTTP interno en **Python 3.12 + FastAPI + SciPy/NumPy + `httpx`** que i
 - `app/bayesian.py` (**Capa 1**): Previa uniforme $\text{Beta}(1, 1)$ en primera sesión o previa empírica escalada a peso efectivo $M=20$ (`build_empirical_prior`), posterior $\text{Beta}(\alpha_0+k, \beta_0+n-k)$ con `scipy.stats.beta` (media, IC 95 %, $P(p > \tau \mid \text{datos})$), intervalo de Wilson 95 % (`wilson_interval`) y anonimato híbrido (`apply_hybrid_anonymity`, ocultando porcentajes y conteos de `aula`/`distancia` cuando $n < 5$ con `hiddenForAnonymity: true`).
 - `app/classifier.py` (**Capa 2**): Regla de decisión exacta: `'datos_insuficientes'` ($n < 5$), `'atencion_sugerida'` ($P(p > \tau) \ge 0.70$ en `comprehension` o `affective`), o `'sin_alertas'`.
 - `app/suggestions.py` (**Capa 3**): Catálogo determinista de lista cerrada (5 reglas de la Sección 4.1 de `MoTE2_modulo_ciencia_de_datos_v2.docx`).
-- `app/narrative.py` (**Capa 4**): Serialización estrictamente anónima (`build_llm_anonymous_payload`), cliente Gemini `gemini-2.5-flash` vía `httpx` (`temperature=0.2`, timeout `10s`), verificador numérico estricto (`verify_narrative_numbers`, tolerancia $\pm 0.5$ pp) y respaldo automático con plantilla determinista (`narrativeSource: "template"`, `passedVerification: true`).
+- `app/narrative.py` (**Capa 4**): Serialización estrictamente anónima (`build_llm_anonymous_payload`), cliente Gemini `gemini-3.5-flash-lite` vía `httpx` (`temperature=0.2`, timeout `10s`), verificador numérico estricto (`verify_narrative_numbers`, tolerancia $\pm 0.5$ pp) y respaldo automático con plantilla determinista (`narrativeSource: "template"`, `passedVerification: true`).
 - `simulation/run_simulation.py`: Estudio Monte Carlo factorial de 432 escenarios (Sección 7.1), comparando Beta-Binomial bayesiano, proporción cruda e intervalo de Wilson; exporta CSV y JSON en `simulation/results/`.
 - `tests/`: Suite `pytest` cubriendo las 4 capas, privacidad del payload LLM, rechazo de cifras inventadas, contrato con `mote-backend` y simulación.
 
@@ -22,7 +22,7 @@ Servicio HTTP interno en **Python 3.12 + FastAPI + SciPy/NumPy + `httpx`** que i
 ## Variables de Entorno
 - `LLM_PROVIDER`: `gemini` (default) o `template` (desactiva llamadas externas).
 - `GEMINI_API_KEY`: clave de Google Gemini API (nunca hacer commit de claves reales; si está vacía o es placeholder se usa plantilla determinista).
-- `GEMINI_MODEL`: modelo Gemini (default `gemini-2.5-flash`).
+- `GEMINI_MODEL`: modelo Gemini (default `gemini-3.5-flash-lite`).
 - `LLM_TEMPERATURE`: default `0.2`.
 - `LLM_TIMEOUT_SECONDS`: default `10` (debe mantenerse menor al timeout de `15000 ms` en `mote-backend`).
 - `ALERT_THRESHOLD`: umbral $\tau$ (default `0.25`).

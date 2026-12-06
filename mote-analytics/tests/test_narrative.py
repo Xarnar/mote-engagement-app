@@ -156,6 +156,15 @@ def test_deterministic_template_passes_strict_numeric_verification() -> None:
     res = verify_narrative_numbers(text, pools, tolerance_pct=0.5)
     assert res.passed is True, f"Template failed verifier: {res.reason}"
 
+    blocks = text.split("\n\n")
+    assert len(blocks) == 3
+    assert blocks[0].startswith("Sesión #2")
+    assert blocks[1].startswith('- Segmento 1 ("Unidad 2: Grafos dirigidos", actividad):')
+    assert "Modalidad distancia: 7 respuestas" in blocks[1]
+    assert "modalidad aula omitida para proteger el anonimato" in blocks[1]
+    assert "33.3" not in text
+    assert blocks[2].startswith("Nota:")
+
 
 def test_verifier_accepts_valid_llm_draft_within_half_pct_point_tolerance() -> None:
     settings = Settings()
@@ -179,6 +188,21 @@ def test_verifier_accepts_valid_llm_draft_within_half_pct_point_tolerance() -> N
     )
     res = verify_narrative_numbers(valid_draft, pools, tolerance_pct=0.5)
     assert res.passed is True, f"Unexpected rejection: {res.reason}"
+
+    # Fraction denominator followed by 'y XX%' must stay scalar (not misparsed as XX%)
+    fraction_and_pct = (
+        'En la sesión 2, el segmento "Unidad 2: Grafos dirigidos" registró '
+        "incomprensión de 3/10 y 30.0%, con afecto negativo de 1/10 y 10.0%."
+    )
+    res_frac = verify_narrative_numbers(fraction_and_pct, pools, tolerance_pct=0.5)
+    assert res_frac.passed is True, f"Fraction denominator misparsed: {res_frac.reason}"
+
+    bad_fraction = (
+        'En la sesión 2, el segmento "Unidad 2: Grafos dirigidos" registró '
+        "incomprensión de 3/99 y 30.0%."
+    )
+    res_bad_frac = verify_narrative_numbers(bad_fraction, pools, tolerance_pct=0.5)
+    assert res_bad_frac.passed is False
 
 
 @pytest.mark.parametrize(
@@ -385,3 +409,117 @@ async def test_call_gemini_api_sends_header_and_temperature(monkeypatch: pytest.
     assert "secret-test-key" not in captured["url"]
     assert captured["url"].endswith("/models/gemini-2.5-flash:generateContent")
     assert captured["json"]["generationConfig"]["temperature"] == 0.2
+    assert captured["json"]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+
+
+@pytest.mark.anyio
+async def test_call_gemini_api_uses_minimal_thinking_for_gemini3_and_skips_thought_parts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    class FakeAsyncClient:
+        def __init__(self, *, timeout: float) -> None:
+            captured["timeout"] = timeout
+
+        async def __aenter__(self) -> "FakeAsyncClient":
+            return self
+
+        async def __aexit__(self, *_args: Any) -> None:
+            return None
+
+        async def post(self, url: str, *, json: dict[str, Any], headers: dict[str, str]) -> httpx.Response:
+            captured["url"] = url
+            captured["json"] = json
+            captured["headers"] = headers
+            return httpx.Response(
+                200,
+                request=httpx.Request("POST", url),
+                json={
+                    "candidates": [
+                        {
+                            "finishReason": "STOP",
+                            "content": {
+                                "parts": [
+                                    {"text": "razonamiento interno 999%", "thought": True},
+                                    {"text": "Resumen final limpio."},
+                                ]
+                            },
+                        }
+                    ]
+                },
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
+    cfg = Settings(
+        gemini_api_key="secret-test-key",
+        gemini_model="gemini-3.5-flash-lite",
+    )
+    out = await call_gemini_api({"sessionNumber": 1}, cfg)
+    assert out == "Resumen final limpio."
+    assert captured["url"].endswith("/models/gemini-3.5-flash-lite:generateContent")
+    assert captured["json"]["generationConfig"]["thinkingConfig"] == {
+        "thinkingLevel": "minimal"
+    }
+
+
+@pytest.mark.anyio
+async def test_fallback_logs_exact_reason_and_redacts_api_key(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret = "AQ.super-secret-test-key-98765"
+    settings = Settings(
+        llm_provider="gemini",
+        gemini_api_key=secret,
+        gemini_model="gemini-3.5-flash-lite",
+    )
+    segs = _make_sample_segments_analysis()
+
+    async def failing_http_llm(_payload: dict[str, Any], _cfg: Settings) -> str:
+        req = httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/test")
+        resp = httpx.Response(
+            404,
+            request=req,
+            json={"error": {"code": 404, "message": f"Model deprecated for key {secret}"}},
+        )
+        raise httpx.HTTPStatusError("404 Not Found", request=req, response=resp)
+
+    with caplog.at_level("WARNING", logger="app.narrative"):
+        res_http = await generate_verified_narrative(
+            session_number=2,
+            course_modality="hybrid",
+            connected_count=25,
+            closed_sessions_count=1,
+            prior_source="empirical_course_history",
+            segments_analysis=segs,
+            settings=settings,
+            llm_caller=failing_http_llm,
+        )
+
+    assert res_http.narrative_source == "template"
+    assert res_http.fallback_reason == "llm_error: HTTPStatusError (404)"
+    assert "Model deprecated" in caplog.text
+    assert secret not in caplog.text
+    assert "<REDACTED>" in caplog.text
+
+    caplog.clear()
+
+    async def bad_num_llm(_payload: dict[str, Any], _cfg: Settings) -> str:
+        return "Sesión #2 con 77.7% de incomprensión inventada en todos los bloques."
+
+    with caplog.at_level("WARNING", logger="app.narrative"):
+        res_bad = await generate_verified_narrative(
+            session_number=2,
+            course_modality="hybrid",
+            connected_count=25,
+            closed_sessions_count=1,
+            prior_source="empirical_course_history",
+            segments_analysis=segs,
+            settings=settings,
+            llm_caller=bad_num_llm,
+        )
+
+    assert res_bad.narrative_source == "template"
+    assert "77.7%" in (res_bad.fallback_reason or "")
+    assert "77.7%" in caplog.text
+    assert "rejected by numeric verifier" in caplog.text

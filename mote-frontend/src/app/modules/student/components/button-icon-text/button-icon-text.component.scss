@@ -5,11 +5,12 @@
   align-items: center; /* Alinea el contenido verticalmente en el centro */
 
   width: 100%;
-  height: 4.3125rem;
-  padding: 0 1rem;
+  min-height: 4.3125rem;
+  height: 100%;
+  padding: 0.65rem 0.9rem;
   border: none;
   border-radius: 0.9375rem;
-  background: var(--main-accent-color, #f0f0f0);
+  background: var(--main-accent_color, #f0f0f0);
   cursor: pointer;
 }
 
@@ -36,10 +37,13 @@ button:hover {
 }
 
 .button__text {
-  align-self: center; /* Alinea el texto en la esquina superior izquierda de su celda */
+  align-self: center;
+  text-align: left;
   font-family: var(--font-family);
-  font-size: var(--text-paragraph);
+  font-size: clamp(0.84rem, 2.4vw, 1.02rem);
+  line-height: 1.25;
   color: var(--info-text, #333);
+  overflow-wrap: anywhere;
 }
 .heart-icon.unfilled {
   fill: none;

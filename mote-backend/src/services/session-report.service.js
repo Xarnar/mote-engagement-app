@@ -13,6 +13,76 @@ const POSITIVE_EMOTIONS = new Set(['happy', 'surprised']);
 const round4 = (value) => Number(Number(value).toFixed(4));
 const round2 = (value) => Number(Number(value).toFixed(2));
 const pct = (rate) => `${(rate * 100).toFixed(1)}%`;
+const toPlain = (doc) =>
+  doc && typeof doc.toObject === 'function' ? doc.toObject() : doc ? { ...doc } : doc;
+
+function summarizeReportSegments(segmentsAnalysis = []) {
+  const segments = Array.isArray(segmentsAnalysis) ? segmentsAnalysis : [];
+  let totalQuickResponses = 0;
+  let incomprehensionCount = 0;
+  let negativeAffectCount = 0;
+  let alertSegmentsCount = 0;
+  let okSegmentsCount = 0;
+  let insufficientSegmentsCount = 0;
+
+  for (const seg of segments) {
+    const qr =
+      (seg && seg.rawMetrics && seg.rawMetrics.quickResponses) ||
+      (seg && seg.quickResponses) ||
+      {};
+    const n = Number(qr.total ?? qr.count ?? 0) || 0;
+    const incomp = Number(qr.incomprehensionCount ?? 0) || 0;
+    const negAff = Number(qr.negativeAffectCount ?? 0) || 0;
+
+    totalQuickResponses += n;
+    incomprehensionCount += incomp;
+    negativeAffectCount += negAff;
+
+    let classification =
+      (seg && seg.analytics && seg.analytics.classification) ||
+      (seg && seg.classification) ||
+      null;
+    if (!classification) {
+      if (n < 5) {
+        classification = 'datos_insuficientes';
+      } else if (seg && seg.analytics && seg.analytics.riskLevel === 'high') {
+        classification = 'atencion_sugerida';
+      } else {
+        classification = 'sin_alertas';
+      }
+    }
+
+    if (classification === 'atencion_sugerida') {
+      alertSegmentsCount += 1;
+    } else if (classification === 'datos_insuficientes') {
+      insufficientSegmentsCount += 1;
+    } else {
+      okSegmentsCount += 1;
+    }
+  }
+
+  let overallStatus = 'datos_insuficientes';
+  if (alertSegmentsCount > 0) {
+    overallStatus = 'atencion_sugerida';
+  } else if (okSegmentsCount > 0) {
+    overallStatus = 'sin_alertas';
+  }
+
+  return {
+    segmentCount: segments.length,
+    totalQuickResponses,
+    incomprehensionCount,
+    incomprehensionRate:
+      totalQuickResponses > 0 ? round4(incomprehensionCount / totalQuickResponses) : null,
+    negativeAffectCount,
+    negativeAffectRate:
+      totalQuickResponses > 0 ? round4(negativeAffectCount / totalQuickResponses) : null,
+    alertSegmentsCount,
+    okSegmentsCount,
+    insufficientSegmentsCount,
+    overallStatus,
+  };
+}
 
 function createEmptyModalityStats() {
   return {
@@ -304,9 +374,12 @@ function buildLocalFallbackAnalysis({
     );
   }
 
+  const footnote =
+    'Nota: estas estimaciones y sugerencias orientan la reflexión docente y no sustituyen su criterio pedagógico.';
+
   return {
     segmentsAnalysis,
-    narrativeText: parts.join(' '),
+    narrativeText: `${parts.join(' ')}\n\n${footnote}`,
     narrativeSource: 'template',
     passedVerification: true,
   };
@@ -317,12 +390,79 @@ class SessionReportService {
     this.courseService = new CourseService();
   }
 
+  async attachCourseInfo(report) {
+    const plain = toPlain(report);
+    if (!plain || !plain.courseId) {
+      return plain;
+    }
+    try {
+      const course = await this.courseService.getById(plain.courseId);
+      if (course) {
+        plain.courseName = course.name;
+        plain.courseCode = course.code || '';
+        plain.courseModality = course.modality || null;
+      }
+    } catch (_err) {
+      // Do not block report retrieval if course metadata lookup fails
+    }
+    return plain;
+  }
+
+  async listByTeacher(teacherId, { courseId } = {}) {
+    let courses = [];
+    if (courseId) {
+      const owned = await this.courseService.verifyOwnership(courseId, teacherId);
+      courses = [owned];
+    } else {
+      courses = await this.courseService.getByTeacher(teacherId);
+    }
+
+    if (!Array.isArray(courses) || courses.length === 0) {
+      return [];
+    }
+
+    const courseMap = new Map();
+    const courseIds = [];
+    for (const c of courses) {
+      const cid = c._id || c.id;
+      if (cid) {
+        courseMap.set(String(cid), c);
+        courseIds.push(cid);
+      }
+    }
+
+    const reports = await SessionReport.find({
+      courseId: { $in: courseIds },
+    }).sort({ generatedAt: -1, sessionNumber: -1 });
+
+    return reports.map((report) => {
+      const plain = toPlain(report);
+      const course = courseMap.get(String(plain.courseId)) || null;
+      const summary = summarizeReportSegments(plain.segmentsAnalysis);
+      return {
+        reportId: plain._id,
+        roomId: plain.roomId,
+        courseId: plain.courseId,
+        courseName: course ? course.name : 'Curso sin nombre',
+        courseCode: course ? course.code || '' : '',
+        courseModality: course ? course.modality || null : null,
+        sessionNumber: plain.sessionNumber,
+        generatedAt: plain.generatedAt,
+        narrativeSource: plain.narrativeSource || 'template',
+        passedVerification:
+          typeof plain.passedVerification === 'boolean' ? plain.passedVerification : true,
+        teacherModifiedNextPlan: plain.teacherModifiedNextPlan ?? null,
+        ...summary,
+      };
+    });
+  }
+
   async getByRoomId(roomId) {
     const report = await SessionReport.findOne({ roomId });
     if (!report) {
       throw boom.notFound('Session report not found for room');
     }
-    return report;
+    return await this.attachCourseInfo(report);
   }
 
   async updateFeedback(roomId, teacherModifiedNextPlan) {
@@ -334,7 +474,7 @@ class SessionReportService {
     if (!updated) {
       throw boom.notFound('Session report not found for room');
     }
-    return updated;
+    return await this.attachCourseInfo(updated);
   }
 
   async getNextSessionNumber(courseId, roomId = null) {
@@ -374,21 +514,32 @@ class SessionReportService {
       });
 
       if (!response || !response.ok) {
+        console.warn(
+          `Analytics service returned HTTP ${response ? response.status : 'unknown'} (${endpoint}); using local fallback.`
+        );
         return null;
       }
 
       const data = await response.json();
       if (!data || !Array.isArray(data.segmentsAnalysis)) {
+        console.warn(`Analytics service returned invalid payload (${endpoint}); using local fallback.`);
         return null;
+      }
+
+      const narrativeSource =
+        data.narrativeSource === 'llm' || data.narrativeSource === 'template'
+          ? data.narrativeSource
+          : 'template';
+      if (narrativeSource === 'template' && data.metadata && data.metadata.fallbackReason) {
+        console.warn(
+          `Analytics Layer 4 narrative used deterministic template: ${data.metadata.fallbackReason}`
+        );
       }
 
       return {
         segmentsAnalysis: data.segmentsAnalysis,
         narrativeText: typeof data.narrativeText === 'string' ? data.narrativeText : '',
-        narrativeSource:
-          data.narrativeSource === 'llm' || data.narrativeSource === 'template'
-            ? data.narrativeSource
-            : 'template',
+        narrativeSource,
         passedVerification:
           typeof data.passedVerification === 'boolean' ? data.passedVerification : true,
       };
@@ -501,3 +652,4 @@ class SessionReportService {
 module.exports = SessionReportService;
 module.exports.aggregateRoomData = aggregateRoomData;
 module.exports.buildLocalFallbackAnalysis = buildLocalFallbackAnalysis;
+module.exports.summarizeReportSegments = summarizeReportSegments;

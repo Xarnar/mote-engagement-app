@@ -2,7 +2,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
-import { SessionReportComponent } from './session-report.component';
+import {
+  SessionReportComponent,
+  parseExecutiveNarrative,
+} from './session-report.component';
 import { Mote2SessionService } from 'src/app/services/mote2-session.service';
 import { SessionReport } from 'src/app/interfaces/mote2.interface';
 
@@ -12,13 +15,25 @@ describe('SessionReportComponent', () => {
   let mote2Spy: jasmine.SpyObj<Mote2SessionService>;
   let paramMap$: BehaviorSubject<any>;
 
+  let initialTitle: string;
+
   const mockReport: SessionReport = {
     _id: 'rep-1',
     roomId: 'room-42',
     courseId: 'course-1',
+    courseName: 'Algoritmos y Grafos',
+    courseCode: 'ALG-201',
     sessionNumber: 3,
     generatedAt: '2026-12-06T15:30:00.000Z',
-    narrativeText: 'La sesión #3 cerró con 3 segmentos evaluados y 1 alerta.',
+    narrativeText: [
+      'Sesión #3 (modalidad híbrida) finalizada con 3 segmentos, 20 estudiantes conectados y 24 respuestas rápidas.',
+      '',
+      '- Segmento 1 ("Introducción", exposición): Estado: Sin alertas. Incomprensión 8.3%.',
+      '- Segmento 2 ("Algoritmo Dijkstra", evaluación): Estado: Atención sugerida. Incomprensión 80.0%.',
+      '- Segmento 3 ("Cierre", discusión): Estado: Datos insuficientes (menos de 5 respuestas).',
+      '',
+      'Nota: estas estimaciones y sugerencias orientan la reflexión docente y no sustituyen su criterio pedagógico.',
+    ].join('\n'),
     narrativeSource: 'llm',
     passedVerification: true,
     teacherModifiedNextPlan: null,
@@ -250,12 +265,16 @@ describe('SessionReportComponent', () => {
   };
 
   beforeEach(async () => {
+    initialTitle = 'MoteApp';
+    document.title = initialTitle;
     paramMap$ = new BehaviorSubject(convertToParamMap({ roomId: 'room-42' }));
     mote2Spy = jasmine.createSpyObj('Mote2SessionService', [
       'getSessionReportByRoom',
       'updateSessionReportFeedback',
+      'getCourses',
     ]);
     mote2Spy.getSessionReportByRoom.and.returnValue(of(mockReport));
+    mote2Spy.getCourses.and.returnValue(of([]));
     mote2Spy.updateSessionReportFeedback.and.callFake((_roomId, value) =>
       of({ ...mockReport, teacherModifiedNextPlan: value })
     );
@@ -309,5 +328,61 @@ describe('SessionReportComponent', () => {
     const printSpy = spyOn(window, 'print');
     component.printReport();
     expect(printSpy).toHaveBeenCalled();
+  });
+
+  it('updates document.title with sessionNumber and courseName and restores original title on destroy', () => {
+    expect(document.title).toBe('MoTE-2 - Informe Sesión #3 - Algoritmos y Grafos');
+
+    fixture.destroy();
+    expect(document.title).toBe(initialTitle);
+  });
+
+  it('resolves courseName from getCourses() when report omits courseName', () => {
+    mote2Spy.getCourses.and.returnValue(
+      of([
+        {
+          _id: 'course-99',
+          name: 'Sistemas Operativos',
+          code: 'SO-301',
+          teacherId: 't1',
+          modality: 'hybrid',
+          active: true,
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+      ])
+    );
+    mote2Spy.getSessionReportByRoom.and.returnValue(
+      of({
+        ...mockReport,
+        roomId: 'room-99',
+        courseId: 'course-99',
+        courseName: undefined,
+        sessionNumber: 5,
+      })
+    );
+
+    paramMap$.next(convertToParamMap({ roomId: 'room-99' }));
+    fixture.detectChanges();
+
+    expect(document.title).toBe('MoTE-2 - Informe Sesión #5 - Sistemas Operativos');
+  });
+
+  it('renders structured executive summary into overview, segment list, and footnote blocks', () => {
+    const overview = fixture.nativeElement.querySelector('[data-testid="narrative-overview"]');
+    const segmentsBlock = fixture.nativeElement.querySelector('[data-testid="narrative-segments"]');
+    const footnote = fixture.nativeElement.querySelector('[data-testid="narrative-footnote"]');
+
+    expect(overview?.textContent).toContain('Sesión #3');
+    const items = segmentsBlock?.querySelectorAll('li') ?? [];
+    expect(items.length).toBe(3);
+    expect(items[0].classList.contains('narrative-segment-item--ok')).toBeTrue();
+    expect(items[1].classList.contains('narrative-segment-item--alert')).toBeTrue();
+    expect(items[2].classList.contains('narrative-segment-item--insuf')).toBeTrue();
+    expect(footnote?.textContent).toContain('Nota:');
+
+    const legacy = parseExecutiveNarrative('Resumen breve de una sola línea.');
+    expect(legacy.overviewParagraphs).toEqual(['Resumen breve de una sola línea.']);
+    expect(legacy.segmentItems.length).toBe(0);
+    expect(legacy.footnote).toBeNull();
   });
 });

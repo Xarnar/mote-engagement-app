@@ -1030,6 +1030,69 @@ test('MoTE-2 REST API Integration: courses, session-plans, and session-reports e
   });
   assert.equal(getReportRes.status, 200);
   assert.equal(getReportRes.body.sessionNumber, 1);
+  assert.equal(getReportRes.body.courseName, 'Algoritmos');
+  assert.equal(getReportRes.body.courseCode, 'ALG-201');
+
+  // 5b. GET /session-reports (all & filtered by courseId) + RBAC
+  assert.equal((await request('/session-reports')).status, 401);
+  assert.equal(
+    (
+      await request('/session-reports', {
+        headers: { Authorization: `Bearer ${studentToken}` },
+      })
+    ).status,
+    403
+  );
+  assert.equal(
+    (
+      await request('/session-reports?courseId=invalid-id', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      })
+    ).status,
+    400
+  );
+
+  t.mock.method(SessionReport, 'find', () => ({
+    sort: async () => [
+      {
+        _id: new mongoose.Types.ObjectId(),
+        roomId,
+        courseId,
+        sessionNumber: 2,
+        generatedAt: new Date('2026-12-06T16:00:00.000Z'),
+        narrativeSource: 'llm',
+        passedVerification: true,
+        teacherModifiedNextPlan: null,
+        segmentsAnalysis: [
+          {
+            classification: 'sin_alertas',
+            rawMetrics: { quickResponses: { total: 20, incomprehensionCount: 1, negativeAffectCount: 1 } },
+          },
+          {
+            classification: 'atencion_sugerida',
+            rawMetrics: { quickResponses: { total: 20, incomprehensionCount: 12, negativeAffectCount: 10 } },
+          },
+          {
+            classification: 'datos_insuficientes',
+            rawMetrics: { quickResponses: { total: 3, incomprehensionCount: 0, negativeAffectCount: 0 } },
+          },
+        ],
+      },
+    ],
+  }));
+
+  const listReportsRes = await request(`/session-reports?courseId=${courseId}`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(listReportsRes.status, 200);
+  assert.equal(listReportsRes.body.length, 1);
+  assert.equal(listReportsRes.body[0].courseName, 'Algoritmos');
+  assert.equal(listReportsRes.body[0].totalQuickResponses, 43);
+  assert.equal(listReportsRes.body[0].overallStatus, 'atencion_sugerida');
+  assert.equal(listReportsRes.body[0].alertSegmentsCount, 1);
+  assert.equal(listReportsRes.body[0].okSegmentsCount, 1);
+  assert.equal(listReportsRes.body[0].insufficientSegmentsCount, 1);
+  assert.equal(listReportsRes.body[0].narrativeSource, 'llm');
 
   const badFeedbackRes = await request(`/session-reports/room/${roomId}/feedback`, {
     method: 'PATCH',

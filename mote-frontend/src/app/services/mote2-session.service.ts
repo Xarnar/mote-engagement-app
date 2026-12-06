@@ -14,6 +14,7 @@ import {
   SegmentChangedEvent,
   SessionPlan,
   SessionReport,
+  SessionReportSummary,
   StudentModality,
 } from '../interfaces/mote2.interface';
 import { SocketService } from './socket.service';
@@ -121,6 +122,16 @@ export class Mote2SessionService {
     return this.http.get<SessionPlan>(
       `${this.apiUrl}/session-plans/room/${encodeURIComponent(roomId)}`
     );
+  }
+
+  getSessionReports(courseId?: string): Observable<SessionReportSummary[]> {
+    let params = new HttpParams();
+    if (courseId && courseId.trim()) {
+      params = params.set('courseId', courseId.trim());
+    }
+    return this.http.get<SessionReportSummary[]>(`${this.apiUrl}/session-reports`, {
+      params,
+    });
   }
 
   getSessionReportByRoom(roomId: string): Observable<SessionReport> {
