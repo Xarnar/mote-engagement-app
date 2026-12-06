@@ -20,6 +20,33 @@ services:
     networks:
       - mote-network
 
+  mote-analytics:
+    container_name: mote-analytics
+    build:
+      context: ./mote-analytics
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - LLM_PROVIDER=${LLM_PROVIDER:-gemini}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - LLM_TIMEOUT_SECONDS=${LLM_TIMEOUT_SECONDS:-10}
+      - ALERT_THRESHOLD=${ALERT_THRESHOLD:-0.25}
+      - ALERT_PROBABILITY_THRESHOLD=${ALERT_PROBABILITY_THRESHOLD:-0.70}
+      - PRIOR_EFFECTIVE_WEIGHT=${PRIOR_EFFECTIVE_WEIGHT:-20}
+      - MIN_RESPONSES=${MIN_RESPONSES:-5}
+      - ANONYMITY_MIN_N=${ANONYMITY_MIN_N:-5}
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - mote-network
+
   mote-backend:
     container_name: mote-backend
     build:
@@ -38,10 +65,13 @@ services:
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_SECRET_ID=${GOOGLE_SECRET_ID:-}
       - MYDOMAINAPP=${MYDOMAINAPP:-http://localhost}
+      - ANALYTICS_URL=${ANALYTICS_URL:-http://mote-analytics:8000}
     ports:
       - "3000:3000"
     depends_on:
       mongodb:
+        condition: service_healthy
+      mote-analytics:
         condition: service_healthy
     networks:
       - mote-network
